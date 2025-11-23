@@ -1,0 +1,39 @@
+resource "aws_dynamodb_table" "short_urls" {
+  name         = "short_urls"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "short_code"
+  #range_key    = "short_urls_id"
+
+  attribute {
+    name = "short_code"
+    type = "S"
+  }
+
+  attribute {
+    name = "creator"
+    type = "S"
+  }
+
+  attribute {
+    name = "created_at"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "creator-created_at-gsi"
+    hash_key        = "creator"
+    range_key       = "created_at"
+    projection_type = "ALL"
+  }
+
+  deletion_protection_enabled = var.enable_deletion_protection_for_dynamodb_table
+
+  point_in_time_recovery {
+    enabled = var.enable_pitr
+  }
+
+  tags = {
+    Name = "short_urls"
+  }
+}
+
