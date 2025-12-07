@@ -25,20 +25,22 @@ func NewDynamoDBRepository(client *dynamodb.Client, tableName string) *DynamoDBR
 }
 
 type ShortURLItem struct {
-	ShortCode string `dynamodbav:"short_code"`
-	LongURL   string `dynamodbav:"long_url"`
-	CreatedAt string `dynamodbav:"created_at"`
-	ExpireAt  string `dynamodbav:"expire_at,omitempty"`
-	Notes     string `dynamodbav:"notes,omitempty"`
+	DomainName string `dynamodbav:"domain_name"`
+	ShortCode  string `dynamodbav:"short_code"`
+	LongURL    string `dynamodbav:"long_url"`
+	CreatedAt  string `dynamodbav:"created_at"`
+	ExpireAt   string `dynamodbav:"expire_at,omitempty"`
+	Notes      string `dynamodbav:"notes,omitempty"`
 }
 
 func (r *DynamoDBRepository) Create(ctx context.Context, shortURL domain.ShortURL) error {
 	item := ShortURLItem{
-		ShortCode: shortURL.ShortCode,
-		LongURL:   shortURL.LongURL,
-		CreatedAt: shortURL.CreatedAt,
-		ExpireAt:  shortURL.ExpireAt,
-		Notes:     shortURL.Notes,
+		DomainName: shortURL.DomainName,
+		ShortCode:  shortURL.ShortCode,
+		LongURL:    shortURL.LongURL,
+		CreatedAt:  shortURL.CreatedAt,
+		ExpireAt:   shortURL.ExpireAt,
+		Notes:      shortURL.Notes,
 	}
 
 	av, err := attributevalue.MarshalMap(item)

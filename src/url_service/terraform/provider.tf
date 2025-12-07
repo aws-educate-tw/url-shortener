@@ -5,7 +5,8 @@ provider "aws" {
       "Terraform"   = "true",
       "Environment" = var.environment,
       "Project"     = "URL Shortener"
-      "Repository" = "aws-educate-tw/url-shortener"
+      "Repository"  = "aws-educate-tw/url-shortener"
+      "Service"     = var.service_underscore
     }
   }
 }

@@ -10,14 +10,14 @@ import (
 )
 
 type ShortenerService struct {
-	repo       domain.ShortURLRepository
-	domainName string
+	repo              domain.ShortURLRepository
+	defaultDomainName string
 }
 
-func NewShortenerService(repo domain.ShortURLRepository, domainName string) *ShortenerService {
+func NewShortenerService(repo domain.ShortURLRepository, defaultDomainName string) *ShortenerService {
 	return &ShortenerService{
-		repo:       repo,
-		domainName: domainName,
+		repo:              repo,
+		defaultDomainName: defaultDomainName,
 	}
 }
 
@@ -26,6 +26,7 @@ type CreateShortURLRequest struct {
 	CustomCode string
 	ExpireAt   string
 	Notes      string
+	DomainName string
 }
 
 type CreateShortURLResponse struct {
@@ -47,14 +48,20 @@ func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortUR
 		shortCode = id
 	}
 
+	domainName := req.DomainName
+	if domainName == "" {
+		domainName = s.defaultDomainName
+	}
+
 	createdAt := time.Now().UTC().Format(time.RFC3339)
 
 	shortURL := domain.ShortURL{
-		ShortCode: shortCode,
-		LongURL:   req.LongURL,
-		CreatedAt: createdAt,
-		ExpireAt:  req.ExpireAt,
-		Notes:     req.Notes,
+		DomainName: domainName,
+		ShortCode:  shortCode,
+		LongURL:    req.LongURL,
+		CreatedAt:  createdAt,
+		ExpireAt:   req.ExpireAt,
+		Notes:      req.Notes,
 	}
 
 	err := s.repo.Create(ctx, shortURL)
@@ -62,7 +69,7 @@ func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortUR
 		return nil, err
 	}
 
-	fullShortURL := fmt.Sprintf("https://%s/%s", s.domainName, shortCode)
+	fullShortURL := fmt.Sprintf("https://%s/%s", domainName, shortCode)
 
 	return &CreateShortURLResponse{
 		ShortCode: shortCode,

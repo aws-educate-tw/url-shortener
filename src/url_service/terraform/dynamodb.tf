@@ -1,8 +1,13 @@
 resource "aws_dynamodb_table" "short_urls" {
   name         = "short_urls"
   billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "short_code"
-  #range_key    = "short_urls_id"
+  hash_key     = "domain_name"
+  range_key    = "short_code"
+
+  attribute {
+    name = "domain_name"
+    type = "S"
+  }
 
   attribute {
     name = "short_code"
@@ -36,4 +41,3 @@ resource "aws_dynamodb_table" "short_urls" {
     Name = "short_urls"
   }
 }
-

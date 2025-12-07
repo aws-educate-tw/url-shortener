@@ -32,7 +32,7 @@ module "api_gateway" {
   source  = "terraform-aws-modules/apigateway-v2/aws"
   version = "5.4.1"
 
-  description = "Email service api gateway to lambda container image"
+  description = "Redirect service api gateway to lambda container image"
   name        = "${var.environment}-${var.service_underscore}"
   stage_name  = var.environment
 

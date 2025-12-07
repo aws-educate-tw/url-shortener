@@ -25,6 +25,7 @@ type CreateShortURLRequest struct {
 	CustomCode string `json:"custom_code,omitempty"`
 	ExpireAt   string `json:"expire_at,omitempty"`
 	Notes      string `json:"notes,omitempty"`
+	DomainName string `json:"domain_name,omitempty"`
 }
 
 type ShortURLResponse struct {
@@ -58,6 +59,7 @@ func (h *LambdaHandler) Handle(ctx context.Context, request events.APIGatewayPro
 		CustomCode: req.CustomCode,
 		ExpireAt:   req.ExpireAt,
 		Notes:      req.Notes,
+		DomainName: req.DomainName,
 	}
 
 	resp, err := h.service.CreateShortURL(ctx, serviceReq)
