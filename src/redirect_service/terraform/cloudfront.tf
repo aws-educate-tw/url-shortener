@@ -98,7 +98,7 @@ module "cloudfront" {
     copy-short-url-host-header = {
       runtime = "cloudfront-js-2.0"
       comment = "Copy the Host header from viewer to origin as x-short-url-host"
-      code    = file("./cloudfront_functions/copy_short_url_host_header.js")
+      code    = file("${path.module}/cloudfront_functions/copy_viewer_headers.js")
       publish = true
     }
     # Example with KeyValueStore association (uncomment and provide actual KV store ARN)

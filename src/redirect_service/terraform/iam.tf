@@ -41,3 +41,29 @@ resource "aws_iam_role_policy" "firehose_s3_policy" {
     ]
   })
 }
+
+
+resource "aws_iam_role_policy" "firehose_glue_policy" {
+  name = "${var.environment}-${var.service_underscore}-firehose-glue-policy"
+  role = aws_iam_role.firehose_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "glue:GetTable",
+          "glue:GetTableVersion",
+          "glue:GetTableVersions",
+          "glue:GetDatabase"
+        ]
+        Resource = [
+          "arn:aws:glue:${var.aws_region}:${data.aws_caller_identity.this.account_id}:catalog",
+          "arn:aws:glue:${var.aws_region}:${data.aws_caller_identity.this.account_id}:database/*",
+          "arn:aws:glue:${var.aws_region}:${data.aws_caller_identity.this.account_id}:table/*"
+        ]
+      }
+    ]
+  })
+}
