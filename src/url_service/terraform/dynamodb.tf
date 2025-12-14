@@ -31,6 +31,13 @@ resource "aws_dynamodb_table" "short_urls" {
     projection_type = "ALL"
   }
 
+  global_secondary_index {
+    name            = "domain_name-created_at-gsi"
+    hash_key        = "domain_name"
+    range_key       = "created_at"
+    projection_type = "ALL"
+  }
+
   deletion_protection_enabled = var.enable_deletion_protection_for_dynamodb_table
 
   point_in_time_recovery {

@@ -15,6 +15,7 @@ locals {
   hello_world_go_function_name_and_ecr_repo_name   = "${var.environment}-${var.service_underscore}-hello_world_go-${random_string.this.result}"
   create_short_url_function_name_and_ecr_repo_name = "${var.environment}-${var.service_underscore}-create_short_url-${random_string.this.result}"
   get_short_url_function_name_and_ecr_repo_name    = "${var.environment}-${var.service_underscore}-get_short_url-${random_string.this.result}"
+  list_short_urls_function_name_and_ecr_repo_name  = "${var.environment}-${var.service_underscore}-list_short_urls-${random_string.this.result}"
   path_include                                     = ["**"]
   path_exclude                                     = ["**/__pycache__/**"]
   files_include                                    = setunion([for f in local.path_include : fileset(local.source_path, f)]...)
@@ -342,6 +343,104 @@ module "get_short_url_docker_image" {
 
   # docker_file_path = "${local.source_path}/path/to/Dockerfile" # set `docker_file_path` If your Dockerfile is not in `source_path`
   source_path = "${local.source_path}/get_short_url/" # Remember to change
+  triggers = {
+    dir_sha = local.dir_sha
+  }
+}
+
+####################################
+####################################
+####################################
+# GET /short-urls ##################
+####################################
+####################################
+####################################
+
+module "list_short_urls_lambda" {
+  source  = "terraform-aws-modules/lambda/aws"
+  version = "8.1.2"
+
+  function_name  = local.list_short_urls_function_name_and_ecr_repo_name                        # Remember to change
+  description    = "URL Shortener ${var.service_hyphen} in ${var.environment}: GET /short-urls" # Remember to change
+  create_package = false
+  timeout        = 30
+
+  ##################
+  # Container Image
+  ##################
+  package_type  = "Image"
+  architectures = [var.lambda_architecture]
+  image_uri     = module.list_short_urls_docker_image.image_uri # Remember to change
+
+  publish = true # Whether to publish creation/change as new Lambda Function Version.
+
+  environment_variables = {
+    "ENVIRONMENT"         = var.environment
+    "SERVICE"             = var.service_underscore
+    "DYNAMODB_TABLE_NAME" = aws_dynamodb_table.short_urls.name
+    "DOMAIN_NAME"         = var.domain_name
+  }
+
+  allowed_triggers = {
+    AllowExecutionFromAPIGateway = {
+      service    = "apigateway"
+      source_arn = "${module.api_gateway.api_execution_arn}/*/*"
+    }
+  }
+
+  tags = {
+    "Terraform"   = "true",
+    "Environment" = var.environment,
+    "Service"     = var.service_underscore
+    "Prewarm"     = "true"
+  }
+  ######################
+  # Additional policies
+  ######################
+
+  attach_policy_statements = true
+  policy_statements = {
+    dynamodb_crud = {
+      effect = "Allow",
+      actions = [
+        "dynamodb:Query",
+        "dynamodb:Scan"
+      ],
+      resources = [
+        aws_dynamodb_table.short_urls.arn
+      ]
+    }
+  }
+}
+
+module "list_short_urls_docker_image" {
+  source  = "terraform-aws-modules/lambda/aws//modules/docker-build"
+  version = "8.1.2"
+
+  create_ecr_repo      = true
+  keep_remotely        = true
+  use_image_tag        = false
+  image_tag_mutability = "MUTABLE"
+  ecr_repo             = local.list_short_urls_function_name_and_ecr_repo_name # Remember to change
+  ecr_repo_lifecycle_policy = jsonencode({
+    "rules" : [
+      {
+        "rulePriority" : 1,
+        "description" : "Keep only the last 3 images",
+        "selection" : {
+          "tagStatus" : "any",
+          "countType" : "imageCountMoreThan",
+          "countNumber" : 3
+        },
+        "action" : {
+          "type" : "expire"
+        }
+      }
+    ]
+  })
+
+  # docker_file_path = "${local.source_path}/path/to/Dockerfile" # set `docker_file_path` If your Dockerfile is not in `source_path`
+  source_path = "${local.source_path}/list_short_urls/" # Remember to change
   triggers = {
     dir_sha = local.dir_sha
   }
