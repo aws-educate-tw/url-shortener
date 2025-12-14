@@ -17,6 +17,7 @@ locals {
   get_short_url_function_name_and_ecr_repo_name    = "${var.environment}-${var.service_underscore}-get_short_url-${random_string.this.result}"
   list_short_urls_function_name_and_ecr_repo_name  = "${var.environment}-${var.service_underscore}-list_short_urls-${random_string.this.result}"
   update_short_url_function_name_and_ecr_repo_name = "${var.environment}-${var.service_underscore}-update_short_url-${random_string.this.result}"
+  delete_short_url_function_name_and_ecr_repo_name = "${var.environment}-${var.service_underscore}-delete_short_url-${random_string.this.result}"
   query_analytics_function_name_and_ecr_repo_name  = "${var.environment}-${var.service_underscore}-query_analytics-${random_string.this.result}"
   redirect_service_analytics_s3_bucket_name        = "${var.environment}-${var.redirect_service_analytics_s3_bucket_name}"
   path_include                                     = ["**"]
@@ -646,6 +647,105 @@ module "query_analytics_docker_image" {
 
   # docker_file_path = "${local.source_path}/path/to/Dockerfile" # set `docker_file_path` If your Dockerfile is not in `source_path`
   source_path = "${local.source_path}/query_analytics/" # Remember to change
+  triggers = {
+    dir_sha = local.dir_sha
+  }
+}
+
+####################################
+####################################
+####################################
+# DELETE /short-urls/{short_code} ##
+####################################
+####################################
+####################################
+
+module "delete_short_url_lambda" {
+  source  = "terraform-aws-modules/lambda/aws"
+  version = "8.1.2"
+
+  function_name  = local.delete_short_url_function_name_and_ecr_repo_name                                       # Remember to change
+  description    = "URL Shortener ${var.service_hyphen} in ${var.environment}: DELETE /short-urls/{short_code}" # Remember to change
+  create_package = false
+  memory_size    = 512
+  timeout        = 30
+
+  ##################
+  # Container Image
+  ##################
+  package_type  = "Image"
+  architectures = [var.lambda_architecture]
+  image_uri     = module.delete_short_url_docker_image.image_uri # Remember to change
+
+  publish = true # Whether to publish creation/change as new Lambda Function Version.
+
+  environment_variables = {
+    "ENVIRONMENT"         = var.environment
+    "SERVICE"             = var.service_underscore
+    "DYNAMODB_TABLE_NAME" = aws_dynamodb_table.short_urls.name
+    "DOMAIN_NAME"         = var.domain_name
+  }
+
+  allowed_triggers = {
+    AllowExecutionFromAPIGateway = {
+      service    = "apigateway"
+      source_arn = "${module.api_gateway.api_execution_arn}/*/*"
+    }
+  }
+
+  tags = {
+    "Terraform"   = "true",
+    "Environment" = var.environment,
+    "Service"     = var.service_underscore
+    "Prewarm"     = "true"
+  }
+  ######################
+  # Additional policies
+  ######################
+
+  attach_policy_statements = true
+  policy_statements = {
+    dynamodb_crud = {
+      effect = "Allow",
+      actions = [
+        "dynamodb:DeleteItem",
+        "dynamodb:ConditionCheckItem"
+      ],
+      resources = [
+        aws_dynamodb_table.short_urls.arn
+      ]
+    }
+  }
+}
+
+module "delete_short_url_docker_image" {
+  source  = "terraform-aws-modules/lambda/aws//modules/docker-build"
+  version = "8.1.2"
+
+  create_ecr_repo      = true
+  keep_remotely        = true
+  use_image_tag        = false
+  image_tag_mutability = "MUTABLE"
+  ecr_repo             = local.delete_short_url_function_name_and_ecr_repo_name # Remember to change
+  ecr_repo_lifecycle_policy = jsonencode({
+    "rules" : [
+      {
+        "rulePriority" : 1,
+        "description" : "Keep only the last 3 images",
+        "selection" : {
+          "tagStatus" : "any",
+          "countType" : "imageCountMoreThan",
+          "countNumber" : 3
+        },
+        "action" : {
+          "type" : "expire"
+        }
+      }
+    ]
+  })
+
+  # docker_file_path = "${local.source_path}/path/to/Dockerfile" # set `docker_file_path` If your Dockerfile is not in `source_path`
+  source_path = "${local.source_path}/delete_short_url/" # Remember to change
   triggers = {
     dir_sha = local.dir_sha
   }
