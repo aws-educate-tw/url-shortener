@@ -35,3 +35,8 @@ variable "lambda_architecture" {
   type        = string
   default     = "arm64"
 }
+
+variable "redirect_service_analytics_s3_bucket_name" {
+  description = "S3 bucket name for redirect service analytics"
+  type        = string
+}

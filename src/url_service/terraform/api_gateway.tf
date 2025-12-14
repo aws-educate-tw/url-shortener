@@ -128,6 +128,22 @@ module "api_gateway" {
         timeout_milliseconds   = 29000
       }
     }
+
+    "POST /analytics/query" = {
+      detailed_metrics_enabled = true
+      throttling_rate_limit    = 80
+      throttling_burst_limit   = 40
+
+      authorization_type = "CUSTOM"
+      authorizer_key     = "lambda_authorizer"
+
+      integration = {
+        uri                    = module.query_analytics_lambda.lambda_function_arn # Remember to change
+        type                   = "AWS_PROXY"
+        payload_format_version = "1.0" # https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-integrations-lambda.html#http-api-develop-integrations-lambda.proxy-format
+        timeout_milliseconds   = 29000
+      }
+    }
   }
 
   # Stage

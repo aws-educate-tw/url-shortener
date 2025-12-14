@@ -16,6 +16,8 @@ locals {
   create_short_url_function_name_and_ecr_repo_name = "${var.environment}-${var.service_underscore}-create_short_url-${random_string.this.result}"
   get_short_url_function_name_and_ecr_repo_name    = "${var.environment}-${var.service_underscore}-get_short_url-${random_string.this.result}"
   list_short_urls_function_name_and_ecr_repo_name  = "${var.environment}-${var.service_underscore}-list_short_urls-${random_string.this.result}"
+  query_analytics_function_name_and_ecr_repo_name  = "${var.environment}-${var.service_underscore}-query_analytics-${random_string.this.result}"
+  redirect_service_analytics_s3_bucket_name        = "${var.environment}-${var.redirect_service_analytics_s3_bucket_name}"
   path_include                                     = ["**"]
   path_exclude                                     = ["**/__pycache__/**"]
   files_include                                    = setunion([for f in local.path_include : fileset(local.source_path, f)]...)
@@ -441,6 +443,106 @@ module "list_short_urls_docker_image" {
 
   # docker_file_path = "${local.source_path}/path/to/Dockerfile" # set `docker_file_path` If your Dockerfile is not in `source_path`
   source_path = "${local.source_path}/list_short_urls/" # Remember to change
+  triggers = {
+    dir_sha = local.dir_sha
+  }
+}
+
+####################################
+####################################
+####################################
+# POST /analytics/query ############
+####################################
+####################################
+####################################
+
+module "query_analytics_lambda" {
+  source  = "terraform-aws-modules/lambda/aws"
+  version = "8.1.2"
+
+  function_name          = local.query_analytics_function_name_and_ecr_repo_name                              # Remember to change
+  description            = "URL Shortener ${var.service_hyphen} in ${var.environment}: POST /analytics/query" # Remember to change
+  create_package         = false
+  memory_size            = 1024
+  ephemeral_storage_size = 1024 # in MB
+  timeout                = 60   # DuckDB queries might take longer
+
+  ##################
+  # Container Image
+  ##################
+  package_type  = "Image"
+  architectures = [var.lambda_architecture]
+  image_uri     = module.query_analytics_docker_image.image_uri # Remember to change
+
+  publish = true # Whether to publish creation/change as new Lambda Function Version.
+
+  environment_variables = {
+    "ENVIRONMENT" = var.environment
+    "SERVICE"     = var.service_underscore
+  }
+
+  allowed_triggers = {
+    AllowExecutionFromAPIGateway = {
+      service    = "apigateway"
+      source_arn = "${module.api_gateway.api_execution_arn}/*/*"
+    }
+  }
+
+  tags = {
+    "Terraform"   = "true",
+    "Environment" = var.environment,
+    "Service"     = var.service_underscore
+    "Prewarm"     = "true"
+  }
+  ######################
+  # Additional policies
+  ######################
+
+  attach_policy_statements = true
+  policy_statements = {
+    s3_read = {
+      effect = "Allow",
+      actions = [
+        "s3:ListBucket",
+        "s3:GetObject",
+        "s3:GetBucketLocation"
+      ],
+      resources = [
+        "arn:aws:s3:::${local.redirect_service_analytics_s3_bucket_name}",
+        "arn:aws:s3:::${local.redirect_service_analytics_s3_bucket_name}/*"
+      ]
+    }
+  }
+}
+
+module "query_analytics_docker_image" {
+  source  = "terraform-aws-modules/lambda/aws//modules/docker-build"
+  version = "8.1.2"
+
+  create_ecr_repo      = true
+  keep_remotely        = true
+  use_image_tag        = false
+  image_tag_mutability = "MUTABLE"
+  ecr_repo             = local.query_analytics_function_name_and_ecr_repo_name # Remember to change
+  ecr_repo_lifecycle_policy = jsonencode({
+    "rules" : [
+      {
+        "rulePriority" : 1,
+        "description" : "Keep only the last 3 images",
+        "selection" : {
+          "tagStatus" : "any",
+          "countType" : "imageCountMoreThan",
+          "countNumber" : 3
+        },
+        "action" : {
+          "type" : "expire"
+        }
+      }
+    ]
+  })
+
+  # docker_file_path = "${local.source_path}/path/to/Dockerfile" # set `docker_file_path` If your Dockerfile is not in `source_path`
+  source_path = "${local.source_path}/query_analytics/" # Remember to change
   triggers = {
     dir_sha = local.dir_sha
   }

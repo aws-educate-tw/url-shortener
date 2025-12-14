@@ -6,3 +6,4 @@ enable_pitr                                   = false
 enable_deletion_protection_for_dynamodb_table = false
 lambda_architecture                           = "arm64"
 domain_name                                   = "aws-educate.tw"
+redirect_service_analytics_s3_bucket_name     = "aws-educate-url-shortener-redirect-service-analytics"
