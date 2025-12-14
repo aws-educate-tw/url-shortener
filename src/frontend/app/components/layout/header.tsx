@@ -1,0 +1,82 @@
+import { Search, LogOut } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { ModeToggle } from "@/components/mode-toggle";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Separator } from "@/components/ui/separator";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { useNavigate } from "react-router-dom";
+import { removeToken } from "@/core/auth/token";
+import { useQuery } from "@tanstack/react-query";
+import { getUserMe } from "@/features/auth/api/auth";
+
+export function Header() {
+  const navigate = useNavigate();
+
+  const { data: user } = useQuery({
+    queryKey: ["user", "me"],
+    queryFn: getUserMe,
+    retry: false,
+  });
+
+  const handleSignOut = () => {
+    removeToken();
+    navigate("/login");
+  };
+
+  return (
+    <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
+      <div className="flex flex-1 items-center gap-4">
+        <div className="relative w-full max-w-sm">
+          <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <Input
+            type="search"
+            placeholder="Search..."
+            className="w-full bg-background pl-8 md:w-[300px] lg:w-[300px]"
+          />
+        </div>
+      </div>
+      <div className="flex items-center gap-4">
+        <ModeToggle />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Avatar className="cursor-pointer">
+              <AvatarImage
+                src={`https://ui-avatars.com/api/?name=${
+                  user?.username || "User"
+                }&background=random`}
+                alt={user?.username}
+              />
+              <AvatarFallback>
+                {user?.username?.slice(0, 2).toUpperCase() || "CN"}
+              </AvatarFallback>
+            </Avatar>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel>
+              <div className="flex flex-col space-y-1">
+                <p className="text-sm font-medium leading-none">
+                  {user?.username || "Loading..."}
+                </p>
+                <p className="text-xs leading-none text-muted-foreground">
+                  {user?.email || "..."}
+                </p>
+              </div>
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={handleSignOut}>
+              <LogOut className="mr-2 h-4 w-4" />
+              <span>Sign out</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </header>
+  );
+}

@@ -1,0 +1,88 @@
+import { apiClient } from "@/core/http/axios";
+
+export interface ShortUrl {
+  short_code: string;
+  domain: string;
+  short_url?: string;
+  long_url: string;
+  created_at: string;
+  updated_at?: string;
+  expire_at?: string | null;
+  click_count?: number;
+  creator?: string;
+  note?: string;
+  is_active?: boolean;
+}
+
+export interface CreateShortUrlRequest {
+  long_url: string;
+  domain_name: string;
+  short_code?: string;
+  note?: string;
+  expire_at?: string;
+}
+
+export interface UpdateShortUrlRequest {
+  long_url?: string;
+  note?: string;
+  expire_at?: string | null;
+  is_active?: boolean;
+}
+
+export interface ListShortUrlsResponse {
+  data: ShortUrl[];
+  next_last_evaluated_key?: string;
+}
+
+export const listShortUrls = async (
+  domain?: string,
+  limit = 20,
+  nextToken?: string
+): Promise<ListShortUrlsResponse> => {
+  const params = new URLSearchParams();
+  params.append("limit", limit.toString());
+  if (domain) {
+    params.append("domain", domain);
+  }
+  if (nextToken) {
+    params.append("next_token", nextToken);
+  }
+  const response = await apiClient.get<ListShortUrlsResponse>(
+    `/short-urls?${params.toString()}`
+  );
+  return response.data;
+};
+
+export const createShortUrl = async (
+  data: CreateShortUrlRequest
+): Promise<ShortUrl> => {
+  const response = await apiClient.post<ShortUrl>("/short-urls", data);
+  return response.data;
+};
+
+export const deleteShortUrl = async (
+  code: string,
+  domain?: string
+): Promise<void> => {
+  const params = new URLSearchParams();
+  if (domain) {
+    params.append("domain", domain);
+  }
+  await apiClient.delete(`/short-urls/${code}?${params.toString()}`);
+};
+
+export const updateShortUrl = async (
+  code: string,
+  data: UpdateShortUrlRequest,
+  domain?: string
+): Promise<ShortUrl> => {
+  const params = new URLSearchParams();
+  if (domain) {
+    params.append("domain", domain);
+  }
+  const response = await apiClient.patch<ShortUrl>(
+    `/short-urls/${code}?${params.toString()}`,
+    data
+  );
+  return response.data;
+};
