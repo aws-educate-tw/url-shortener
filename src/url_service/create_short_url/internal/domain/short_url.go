@@ -6,5 +6,5 @@ type ShortURL struct {
 	LongURL    string `json:"long_url"`
 	CreatedAt  string `json:"created_at"`
 	ExpireAt   string `json:"expire_at,omitempty"`
-	Notes      string `json:"notes,omitempty"`
+	Note       string `json:"note,omitempty"`
 }

@@ -25,7 +25,7 @@ type CreateShortURLRequest struct {
 	LongURL    string
 	CustomCode string
 	ExpireAt   string
-	Notes      string
+	Note       string
 	DomainName string
 }
 
@@ -35,7 +35,7 @@ type CreateShortURLResponse struct {
 	LongURL   string
 	CreatedAt string
 	ExpireAt  string
-	Notes     string
+	Note      string
 }
 
 func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortURLRequest) (*CreateShortURLResponse, error) {
@@ -61,7 +61,7 @@ func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortUR
 		LongURL:    req.LongURL,
 		CreatedAt:  createdAt,
 		ExpireAt:   req.ExpireAt,
-		Notes:      req.Notes,
+		Note:       req.Note,
 	}
 
 	err := s.repo.Create(ctx, shortURL)
@@ -77,6 +77,6 @@ func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortUR
 		LongURL:   req.LongURL,
 		CreatedAt: createdAt,
 		ExpireAt:  req.ExpireAt,
-		Notes:     req.Notes,
+		Note:      req.Note,
 	}, nil
 }

@@ -411,7 +411,8 @@ module "list_short_urls_lambda" {
         "dynamodb:Scan"
       ],
       resources = [
-        aws_dynamodb_table.short_urls.arn
+        "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.this.account_id}:table/${aws_dynamodb_table.short_urls.name}",
+        "arn:aws:dynamodb:${var.aws_region}:${data.aws_caller_identity.this.account_id}:table/${aws_dynamodb_table.short_urls.name}/index/*"
       ]
     }
   }
