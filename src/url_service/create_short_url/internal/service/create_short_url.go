@@ -23,7 +23,7 @@ func NewShortenerService(repo domain.ShortURLRepository, defaultDomainName strin
 
 type CreateShortURLRequest struct {
 	LongURL    string
-	CustomCode string
+	ShortCode  string
 	ExpireAt   string
 	Note       string
 	DomainName string
@@ -39,7 +39,7 @@ type CreateShortURLResponse struct {
 }
 
 func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortURLRequest) (*CreateShortURLResponse, error) {
-	shortCode := req.CustomCode
+	shortCode := req.ShortCode
 	if shortCode == "" {
 		id, err := gonanoid.New(6)
 		if err != nil {

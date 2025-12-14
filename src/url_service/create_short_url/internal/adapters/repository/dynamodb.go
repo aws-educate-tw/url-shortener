@@ -30,7 +30,7 @@ type ShortURLItem struct {
 	LongURL    string `dynamodbav:"long_url"`
 	CreatedAt  string `dynamodbav:"created_at"`
 	ExpireAt   string `dynamodbav:"expire_at,omitempty"`
-	Notes      string `dynamodbav:"notes,omitempty"`
+	Note       string `dynamodbav:"note,omitempty"`
 }
 
 func (r *DynamoDBRepository) Create(ctx context.Context, shortURL domain.ShortURL) error {
@@ -40,7 +40,7 @@ func (r *DynamoDBRepository) Create(ctx context.Context, shortURL domain.ShortUR
 		LongURL:    shortURL.LongURL,
 		CreatedAt:  shortURL.CreatedAt,
 		ExpireAt:   shortURL.ExpireAt,
-		Notes:      shortURL.Notes,
+		Note:       shortURL.Note,
 	}
 
 	av, err := attributevalue.MarshalMap(item)

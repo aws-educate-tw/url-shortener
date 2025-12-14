@@ -22,9 +22,9 @@ func NewLambdaHandler(service *service.ShortenerService) *LambdaHandler {
 
 type CreateShortURLRequest struct {
 	LongURL    string `json:"long_url"`
-	CustomCode string `json:"custom_code,omitempty"`
+	ShortCode  string `json:"short_code,omitempty"`
 	ExpireAt   string `json:"expire_at,omitempty"`
-	Notes      string `json:"notes,omitempty"`
+	Note       string `json:"note,omitempty"`
 	DomainName string `json:"domain_name,omitempty"`
 }
 
@@ -34,7 +34,7 @@ type ShortURLResponse struct {
 	LongURL   string `json:"long_url"`
 	CreatedAt string `json:"created_at"`
 	ExpireAt  string `json:"expire_at,omitempty"`
-	Notes     string `json:"notes,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 func (h *LambdaHandler) Handle(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
@@ -56,9 +56,9 @@ func (h *LambdaHandler) Handle(ctx context.Context, request events.APIGatewayPro
 
 	serviceReq := service.CreateShortURLRequest{
 		LongURL:    req.LongURL,
-		CustomCode: req.CustomCode,
+		ShortCode:  req.ShortCode,
 		ExpireAt:   req.ExpireAt,
-		Notes:      req.Notes,
+		Note:       req.Note,
 		DomainName: req.DomainName,
 	}
 
@@ -83,7 +83,7 @@ func (h *LambdaHandler) Handle(ctx context.Context, request events.APIGatewayPro
 		LongURL:   resp.LongURL,
 		CreatedAt: resp.CreatedAt,
 		ExpireAt:  resp.ExpireAt,
-		Notes:     resp.Notes,
+		Note:      resp.Note,
 	}
 
 	body, err := json.Marshal(apiResp)
