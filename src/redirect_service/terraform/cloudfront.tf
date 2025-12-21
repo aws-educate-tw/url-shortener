@@ -80,7 +80,7 @@ module "cloudfront" {
         # Dynamic reference to module-managed function by key/name
         # use module-managed functions instead:
         viewer-request = {
-          function_key = "copy-short-url-host-header"
+          function_key = "copy-viewer-headers"
         }
       }
     }
@@ -95,7 +95,7 @@ module "cloudfront" {
   # CloudFront Functions - module managed
   create_cloudfront_function = true
   cloudfront_functions = {
-    copy-short-url-host-header = {
+    copy-viewer-headers = {
       runtime = "cloudfront-js-2.0"
       comment = "Copy the Host header from viewer to origin as x-short-url-host"
       code    = file("${path.module}/cloudfront_functions/copy_viewer_headers.js")

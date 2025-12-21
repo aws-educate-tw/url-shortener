@@ -104,7 +104,7 @@ func (h *LambdaHandler) Handle(ctx context.Context, req events.APIGatewayProxyRe
 		Country:    getHeader(req.Headers, "Cloudfront-Viewer-Country"),
 		City:       getHeader(req.Headers, "Cloudfront-Viewer-City"),
 		UserAgent:  getHeader(req.Headers, "User-Agent"),
-		Referer:    getHeader(req.Headers, "Referer"),
+		Referer:    getReferer(req.Headers),
 		RequestID:  requestID,
 		DeviceType: getDeviceType(req.Headers),
 	}
@@ -153,6 +153,14 @@ func getHeader(headers map[string]string, key string) string {
 		return v
 	}
 	return ""
+}
+
+func getReferer(headers map[string]string) string {
+	// Prioritize x-short-url-referer header from CloudFront Function
+	if v := getHeader(headers, "x-short-url-referer"); v != "" {
+		return v
+	}
+	return getHeader(headers, "Referer")
 }
 
 func getDeviceType(headers map[string]string) string {
