@@ -254,6 +254,17 @@ func errorResponse(requestID string, statusCode int, code, message string, detai
 	}
 }
 
+func mapColumn(col string) string {
+	switch col {
+	case "device":
+		return "device_type"
+	case "referrer":
+		return "referer"
+	default:
+		return col
+	}
+}
+
 func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, []interface{}, error) {
 	var sb strings.Builder
 	var args []interface{}
@@ -305,7 +316,12 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 	case "TABLE", "PIE":
 		if len(q.GroupBy) > 0 {
 			for _, dim := range q.GroupBy {
-				sb.WriteString(dim + ", ")
+				mappedCol := mapColumn(dim)
+				if mappedCol != dim {
+					sb.WriteString(fmt.Sprintf("%s as %s, ", mappedCol, dim))
+				} else {
+					sb.WriteString(dim + ", ")
+				}
 			}
 		}
 		sb.WriteString("count(*) as " + q.Metric)
@@ -335,7 +351,7 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 
 	// Filters
 	for k, v := range q.Filters {
-		sb.WriteString(fmt.Sprintf(" AND %s = ?", k))
+		sb.WriteString(fmt.Sprintf(" AND %s = ?", mapColumn(k)))
 		args = append(args, v)
 	}
 
