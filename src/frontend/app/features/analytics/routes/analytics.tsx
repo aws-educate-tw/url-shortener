@@ -1,6 +1,6 @@
-import { useEffect, useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
-import { addDays, format } from "date-fns";
+import { format, startOfDay, endOfDay } from "date-fns";
 import { Calendar as CalendarIcon, X } from "lucide-react";
 import { DateRange } from "react-day-picker";
 import { Responsive, useContainerWidth } from "react-grid-layout";
@@ -30,14 +30,16 @@ export default function AnalyticsRoute() {
   const shortCodeFilter = searchParams.get("short_code");
 
   const [date, setDate] = useState<DateRange | undefined>({
-    from: new Date(2024, 0, 1),
-    to: addDays(new Date(2024, 0, 1), 7),
+    from: startOfDay(new Date()),
+    to: endOfDay(new Date()),
   });
   const { width, containerRef, mounted } = useContainerWidth();
 
   // Global Filters
   const filters = useMemo(() => {
-    const f: Record<string, string> = {};
+    const f: Record<string, string> = {
+      domain: "local-dev.awsedu.tw", // TODO: Make this dynamic based on environment
+    };
     if (shortCodeFilter) {
       f.short_code = shortCodeFilter;
     }
@@ -200,7 +202,11 @@ export default function AnalyticsRoute() {
           >
             {widgets.map((widget) => (
               <div key={widget.id}>
-                <ChartWidget config={widget} filters={filters} />
+                <ChartWidget
+                  config={widget}
+                  filters={filters}
+                  dateRange={date}
+                />
               </div>
             ))}
           </Responsive>

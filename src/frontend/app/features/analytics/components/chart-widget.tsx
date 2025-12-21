@@ -1,138 +1,116 @@
+import { useQuery } from "@tanstack/react-query";
+import { DateRange } from "react-day-picker";
 import { DashboardWidget } from "../config/dashboard";
 import { ScalarWidget } from "./scalar-widget";
 import { TimeseriesWidget } from "./timeseries-widget";
 import { TableWidget } from "./table-widget";
 import { PieWidget } from "./pie-widget";
-
-// Mock API Responses (Aligned with src/url_service/API_SPEC.md)
-
-const mockTimeseriesResponse = {
-  data: [
-    { timestamp: "2025-01-01T00:00:00Z", clicks: 120 },
-    { timestamp: "2025-01-02T00:00:00Z", clicks: 150 },
-    { timestamp: "2025-01-03T00:00:00Z", clicks: 180 },
-    { timestamp: "2025-01-04T00:00:00Z", clicks: 200 },
-    { timestamp: "2025-01-05T00:00:00Z", clicks: 160 },
-    { timestamp: "2025-01-06T00:00:00Z", clicks: 220 },
-    { timestamp: "2025-01-07T00:00:00Z", clicks: 250 },
-  ],
-  meta: {
-    metrics: ["clicks"],
-  },
-};
-
-const mockTableResponse = {
-  data: [
-    {
-      short_code: "abc1234",
-      long_url: "https://example.com/very/long/url/path",
-      clicks: 1250,
-    },
-    {
-      short_code: "xyz5678",
-      long_url: "https://google.com",
-      clicks: 980,
-    },
-    {
-      short_code: "foo999",
-      long_url: "https://github.com",
-      clicks: 850,
-    },
-    {
-      short_code: "bar888",
-      long_url: "https://stackoverflow.com",
-      clicks: 620,
-    },
-    {
-      short_code: "baz777",
-      long_url: "https://aws.amazon.com",
-      clicks: 450,
-    },
-  ],
-  meta: {
-    dimensions: ["short_code", "long_url"],
-    metrics: ["clicks"],
-  },
-};
-
-const mockPieResponse = {
-  data: [
-    { device: "Desktop", clicks: 800 },
-    { device: "Mobile", clicks: 400 },
-    { device: "Tablet", clicks: 50 },
-  ],
-  meta: {
-    dimensions: ["device"],
-    metrics: ["clicks"],
-  },
-};
-
-const mockScalarResponses: Record<
-  string,
-  {
-    data: { metric: string; value: number | string }[];
-    meta: { metrics: string[] };
-  }
-> = {
-  "total-clicks": {
-    data: [{ metric: "clicks", value: 12345 }],
-    meta: { metrics: ["clicks"] },
-  },
-  "active-links": {
-    data: [{ metric: "active_links", value: 345 }],
-    meta: { metrics: ["active_links"] },
-  },
-  "avg-ctr": {
-    data: [{ metric: "avg_ctr", value: 4.5 }], // In API this might be a number, frontend formats it
-    meta: { metrics: ["avg_ctr"] },
-  },
-  "top-referrer": {
-    data: [{ metric: "top_referrer", value: "Google" }],
-    meta: { metrics: ["top_referrer"] },
-  },
-};
+import { apiClient } from "@/core/http/axios";
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 
 interface ChartWidgetProps {
   config: DashboardWidget;
   filters?: Record<string, string>; // Global filters (e.g., short_code)
+  dateRange?: DateRange;
   className?: string;
 }
 
-export function ChartWidget({ config, filters, className }: ChartWidgetProps) {
-  // TODO: Replace with real API call using config.query
-  // const query = {
-  //   ...config.query,
-  //   filters: { ...config.query.filters, ...filters },
-  // };
-  // const { data, isLoading } = useAnalyticsQuery(query);
+interface AnalyticsResponse {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: any[];
+  meta: {
+    metric: string;
+    view: string;
+    interval?: string;
+    group_by?: string[];
+    time_range?: {
+      start: string;
+      end: string;
+    };
+  };
+}
 
-  // For Mock Data, we just log the filters to show we received them
-  if (filters && Object.keys(filters).length > 0) {
-    console.log(`[ChartWidget:${config.id}] Applied Global Filters:`, filters);
+const fetchAnalytics = async (
+  config: DashboardWidget,
+  filters?: Record<string, string>,
+  dateRange?: DateRange
+): Promise<AnalyticsResponse> => {
+  const query = {
+    time_range: {
+      start: dateRange?.from ? dateRange.from.toISOString() : undefined,
+      end: dateRange?.to ? dateRange.to.toISOString() : undefined,
+    },
+    queries: [
+      {
+        metric: config.query.metric,
+        view: {
+          type: config.type,
+          interval: config.type === "TIMESERIES" ? "1d" : undefined,
+        },
+        filters: { ...config.query.filters, ...filters },
+        group_by: config.query.group_by,
+      },
+    ],
+  };
+
+  const response = await apiClient.post<AnalyticsResponse>(
+    "/analytics/query",
+    query
+  );
+  return response.data;
+};
+
+export function ChartWidget({
+  config,
+  filters,
+  dateRange,
+  className,
+}: ChartWidgetProps) {
+  const {
+    data: response,
+    isLoading,
+    error,
+  } = useQuery({
+    queryKey: ["analytics", config.id, filters, dateRange],
+    queryFn: () => fetchAnalytics(config, filters, dateRange),
+    enabled: !!dateRange?.from, // Only fetch if date range is selected
+  });
+
+  if (isLoading) {
+    return <Skeleton className="w-full h-full rounded-xl" />;
   }
 
-  if (config.type === "SCALAR") {
-    // Simulate API Response
-    const response = mockScalarResponses[config.id] || {
-      data: [{ metric: "unknown", value: 0 }],
-      meta: { metrics: ["unknown"] },
-    };
+  if (error) {
+    return (
+      <div className="flex items-center justify-center w-full h-full text-destructive">
+        Error loading data
+      </div>
+    );
+  }
 
-    const rawValue = response.data[0].value;
+  if (!response) {
+    return null;
+  }
+
+  const hasData = response.data && response.data.length > 0;
+
+  if (config.type === "SCALAR") {
+    const rawValue = (response.data || [])[0]?.value || 0;
     let formattedValue = String(rawValue);
     let subtext = "";
 
     // Frontend formatting logic (would usually be based on metric type metadata)
     if (config.id === "total-clicks") {
       formattedValue = Number(rawValue).toLocaleString();
-      subtext = "+20.1% from last month";
+      // subtext = "+20.1% from last month"; // TODO: Calculate comparison
     } else if (config.id === "active-links") {
-      subtext = "+15 new links this week";
+      // subtext = "+15 new links this week";
     } else if (config.id === "avg-ctr") {
       formattedValue = `${rawValue}%`;
-      subtext = "+0.2% from last month";
+      // subtext = "+0.2% from last month";
     } else if (config.id === "top-referrer") {
-      subtext = "45% of total traffic";
+      // subtext = "45% of total traffic";
     }
 
     return (
@@ -145,15 +123,29 @@ export function ChartWidget({ config, filters, className }: ChartWidgetProps) {
     );
   }
 
+  if (!hasData) {
+    return (
+      <div
+        className={cn(
+          "flex flex-col items-center justify-center w-full h-full text-muted-foreground bg-card rounded-xl border shadow-sm p-6",
+          className
+        )}
+      >
+        <span className="text-sm font-medium">{config.title}</span>
+        <span className="text-xs mt-2">No data available</span>
+      </div>
+    );
+  }
+
   if (config.type === "TIMESERIES") {
     // Transform API Response for Recharts
     // API returns { timestamp: ISOString, [metric]: number }
     // Recharts needs { date: string, value: number } (or we configure it to read specific keys)
 
     const metricKey = config.query.metric; // e.g., "clicks"
-    const transformedData = mockTimeseriesResponse.data.map((item) => ({
-      date: item.timestamp.split("T")[0], // Simple date formatting
-      value: item[metricKey as keyof typeof item] as number,
+    const transformedData = (response.data || []).map((item) => ({
+      date: item.timestamp ? item.timestamp.split("T")[0] : "", // Simple date formatting
+      value: Number(item[metricKey]),
     }));
 
     return (
@@ -176,7 +168,7 @@ export function ChartWidget({ config, filters, className }: ChartWidgetProps) {
       <TableWidget
         title={config.title}
         description="Most clicked links in the selected period."
-        data={mockTableResponse.data}
+        data={response.data || []}
         columns={[
           {
             key: "short_code",
@@ -210,9 +202,9 @@ export function ChartWidget({ config, filters, className }: ChartWidgetProps) {
     const dimensionKey = config.query.group_by?.[0] || "unknown";
     const metricKey = config.query.metric;
 
-    const transformedData = mockPieResponse.data.map((item) => ({
-      name: item[dimensionKey as keyof typeof item] as string,
-      value: item[metricKey as keyof typeof item] as number,
+    const transformedData = (response.data || []).map((item) => ({
+      name: String(item[dimensionKey]),
+      value: Number(item[metricKey]),
     }));
 
     return (
