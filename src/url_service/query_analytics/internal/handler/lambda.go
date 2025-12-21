@@ -49,8 +49,9 @@ type View struct {
 
 // Response structures
 type AnalyticsResponse struct {
-	Data []map[string]interface{} `json:"data"`
-	Meta ResponseMeta             `json:"meta"`
+	RequestID string                   `json:"request_id"`
+	Data      []map[string]interface{} `json:"data"`
+	Meta      ResponseMeta             `json:"meta"`
 }
 
 type ResponseMeta struct {
@@ -63,7 +64,8 @@ type ResponseMeta struct {
 
 // Error Response
 type ErrorResponse struct {
-	Error ErrorDetail `json:"error"`
+	RequestID string      `json:"request_id"`
+	Error     ErrorDetail `json:"error"`
 }
 
 type ErrorDetail struct {
@@ -103,12 +105,12 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	var req AnalyticsRequest
 	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
 		logger.Error("JSON Unmarshal Error", "error", err)
-		return errorResponse(400, "VALIDATION_ERROR", "Invalid request body", nil), nil
+		return errorResponse(requestID, 400, "VALIDATION_ERROR", "Invalid request body", nil), nil
 	}
 
 	if len(req.Queries) == 0 {
 		logger.Warn("No queries provided")
-		return errorResponse(400, "VALIDATION_ERROR", "No queries provided", nil), nil
+		return errorResponse(requestID, 400, "VALIDATION_ERROR", "No queries provided", nil), nil
 	}
 
 	// We only support single query execution per request in this MVP implementation
@@ -117,13 +119,13 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	// Validate Contract: group_by ∩ filters.keys = ∅
 	if errDetails := validateContract(querySpec); len(errDetails) > 0 {
 		logger.Warn("Contract violation", "details", errDetails)
-		return errorResponse(400, "VALIDATION_ERROR", "Invalid analytics query", errDetails), nil
+		return errorResponse(requestID, 400, "VALIDATION_ERROR", "Invalid analytics query", errDetails), nil
 	}
 
 	// Validate View Rules
 	if err := validateViewRules(querySpec); err != nil {
 		logger.Warn("View rule violation", "error", err)
-		return errorResponse(400, "VALIDATION_ERROR", err.Error(), nil), nil
+		return errorResponse(requestID, 400, "VALIDATION_ERROR", err.Error(), nil), nil
 	}
 
 	cfg := config.Load()
@@ -132,21 +134,21 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	if bucketName == "" {
 		logger.Error("ANALYTICS_BUCKET_NAME env var is not set")
-		return errorResponse(500, "INTERNAL_ERROR", "Internal Configuration Error", nil), nil
+		return errorResponse(requestID, 500, "INTERNAL_ERROR", "Internal Configuration Error", nil), nil
 	}
 
 	// Domain Validation: Create TimeRange Value Object
 	timeRange, err := domain.NewTimeRange(req.TimeRange.Start, req.TimeRange.End)
 	if err != nil {
 		logger.Warn("Invalid time range", "error", err)
-		return errorResponse(400, "VALIDATION_ERROR", err.Error(), nil), nil
+		return errorResponse(requestID, 400, "VALIDATION_ERROR", err.Error(), nil), nil
 	}
 
 	// Build SQL
 	sqlQuery, args, err := buildSQL(bucketName, timeRange, querySpec)
 	if err != nil {
 		logger.Error("Failed to build SQL", "error", err)
-		return errorResponse(400, "VALIDATION_ERROR", fmt.Sprintf("Query Build Error: %v", err), nil), nil
+		return errorResponse(requestID, 400, "VALIDATION_ERROR", fmt.Sprintf("Query Build Error: %v", err), nil), nil
 	}
 
 	logger.Info("Executing SQL", "query", sqlQuery, "args", args)
@@ -155,12 +157,13 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	result, err := executeDuckDBQuery(ctx, sqlQuery, args, logger)
 	if err != nil {
 		logger.Error("Failed to execute query", "error", err)
-		return errorResponse(500, "INTERNAL_ERROR", "Internal Server Error", nil), nil
+		return errorResponse(requestID, 500, "INTERNAL_ERROR", "Internal Server Error", nil), nil
 	}
 
 	// Format Response
 	resp := AnalyticsResponse{
-		Data: result,
+		RequestID: requestID,
+		Data:      result,
 		Meta: ResponseMeta{
 			Metric:   querySpec.Metric,
 			View:     querySpec.View.Type,
@@ -176,7 +179,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	body, err := json.Marshal(resp)
 	if err != nil {
 		logger.Error("Failed to marshal response", "error", err)
-		return errorResponse(500, "INTERNAL_ERROR", "Internal Server Error", nil), nil
+		return errorResponse(requestID, 500, "INTERNAL_ERROR", "Internal Server Error", nil), nil
 	}
 
 	logger.Info("Request completed successfully", "result_count", len(result))
@@ -187,6 +190,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 		Headers: map[string]string{
 			"Content-Type":                "application/json",
 			"Access-Control-Allow-Origin": "*", // CORS
+			"X-Request-Id":                requestID,
 		},
 	}, nil
 }
@@ -229,8 +233,9 @@ func validateViewRules(q Query) error {
 	return nil
 }
 
-func errorResponse(statusCode int, code, message string, details []ErrorReason) events.APIGatewayProxyResponse {
+func errorResponse(requestID string, statusCode int, code, message string, details []ErrorReason) events.APIGatewayProxyResponse {
 	resp := ErrorResponse{
+		RequestID: requestID,
 		Error: ErrorDetail{
 			Code:    code,
 			Message: message,
@@ -244,6 +249,7 @@ func errorResponse(statusCode int, code, message string, details []ErrorReason) 
 		Headers: map[string]string{
 			"Content-Type":                "application/json",
 			"Access-Control-Allow-Origin": "*",
+			"X-Request-Id":                requestID,
 		},
 	}
 }
