@@ -1,0 +1,211 @@
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router";
+import { addDays, format } from "date-fns";
+import { Calendar as CalendarIcon, X } from "lucide-react";
+import { DateRange } from "react-day-picker";
+import { Responsive, useContainerWidth } from "react-grid-layout";
+import "react-grid-layout/css/styles.css";
+import "@/styles/grid-layout.css";
+
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Calendar } from "@/components/ui/calendar";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import {
+  defaultDashboard,
+  DashboardWidget,
+  DASHBOARD_CONFIG_VERSION,
+} from "../config/dashboard";
+import { ChartWidget } from "../components/chart-widget";
+
+const STORAGE_KEY = "analytics-dashboard-config";
+
+export default function AnalyticsRoute() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const shortCodeFilter = searchParams.get("short_code");
+
+  const [date, setDate] = useState<DateRange | undefined>({
+    from: new Date(2024, 0, 1),
+    to: addDays(new Date(2024, 0, 1), 7),
+  });
+  const { width, containerRef, mounted } = useContainerWidth();
+
+  // Global Filters
+  const filters = useMemo(() => {
+    const f: Record<string, string> = {};
+    if (shortCodeFilter) {
+      f.short_code = shortCodeFilter;
+    }
+    return f;
+  }, [shortCodeFilter]);
+
+  const clearShortCodeFilter = () => {
+    const newParams = new URLSearchParams(searchParams);
+    newParams.delete("short_code");
+    setSearchParams(newParams);
+  };
+
+  // Load config from localStorage or use default
+  const [widgets, setWidgets] = useState<DashboardWidget[]>(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          // Check version to force update if config structure changes
+          if (
+            parsed &&
+            typeof parsed === "object" &&
+            "version" in parsed &&
+            parsed.version === DASHBOARD_CONFIG_VERSION
+          ) {
+            return parsed.widgets;
+          }
+        } catch (e) {
+          console.error("Failed to parse dashboard config", e);
+        }
+      }
+    }
+    return defaultDashboard;
+  });
+
+  // Generate layouts for RGL based on current widgets state
+  const layouts = useMemo(
+    () => ({
+      lg: widgets.map((widget) => ({
+        i: widget.id,
+        x: widget.layout.x,
+        y: widget.layout.y,
+        w: widget.layout.w,
+        h: widget.layout.h,
+      })),
+    }),
+    [widgets]
+  );
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleLayoutChange = useCallback((currentLayout: any[]) => {
+    setWidgets((prevWidgets) => {
+      const newWidgets = prevWidgets.map((widget) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const layoutItem = currentLayout.find((l: any) => l.i === widget.id);
+        if (layoutItem) {
+          return {
+            ...widget,
+            layout: {
+              ...widget.layout,
+              x: layoutItem.x,
+              y: layoutItem.y,
+              w: layoutItem.w,
+              h: layoutItem.h,
+            },
+          };
+        }
+        return widget;
+      });
+
+      // Save to localStorage
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: DASHBOARD_CONFIG_VERSION,
+          widgets: newWidgets,
+        })
+      );
+      return newWidgets;
+    });
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-4 p-4 md:p-8">
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
+          <p className="text-muted-foreground">
+            Overview of your link performance.
+          </p>
+          {shortCodeFilter && (
+            <div className="mt-2">
+              <Badge variant="secondary" className="gap-1">
+                Filter: {shortCodeFilter}
+                <button
+                  onClick={clearShortCodeFilter}
+                  className="ml-1 rounded-full hover:bg-muted p-0.5"
+                >
+                  <X className="h-3 w-3" />
+                  <span className="sr-only">Clear filter</span>
+                </button>
+              </Badge>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                id="date"
+                variant={"outline"}
+                className={cn(
+                  "w-[300px] justify-start text-left font-normal",
+                  !date && "text-muted-foreground"
+                )}
+              >
+                <CalendarIcon className="mr-2 h-4 w-4" />
+                {date?.from ? (
+                  date.to ? (
+                    <>
+                      {format(date.from, "LLL dd, y")} -{" "}
+                      {format(date.to, "LLL dd, y")}
+                    </>
+                  ) : (
+                    format(date.from, "LLL dd, y")
+                  )
+                ) : (
+                  <span>Pick a date</span>
+                )}
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="end">
+              <Calendar
+                initialFocus
+                mode="range"
+                defaultMonth={date?.from}
+                selected={date}
+                onSelect={setDate}
+                numberOfMonths={2}
+              />
+            </PopoverContent>
+          </Popover>
+        </div>
+      </div>
+
+      <div ref={containerRef} className="w-full">
+        {mounted && (
+          <Responsive
+            className="layout"
+            layouts={layouts}
+            breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
+            cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
+            rowHeight={60}
+            // @ts-expect-error - draggableHandle is missing in types but supported
+            draggableHandle=".drag-handle"
+            width={width}
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            onLayoutChange={handleLayoutChange as any}
+          >
+            {widgets.map((widget) => (
+              <div key={widget.id}>
+                <ChartWidget config={widget} filters={filters} />
+              </div>
+            ))}
+          </Responsive>
+        )}
+      </div>
+    </div>
+  );
+}
