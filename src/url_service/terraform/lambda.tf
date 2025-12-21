@@ -582,8 +582,9 @@ module "query_analytics_lambda" {
   publish = true # Whether to publish creation/change as new Lambda Function Version.
 
   environment_variables = {
-    "ENVIRONMENT" = var.environment
-    "SERVICE"     = var.service_underscore
+    "ENVIRONMENT"           = var.environment
+    "SERVICE"               = var.service_underscore
+    "ANALYTICS_BUCKET_NAME" = local.redirect_service_analytics_s3_bucket_name
   }
 
   allowed_triggers = {
