@@ -40,7 +40,7 @@ export function PieWidget({
 }: PieWidgetProps) {
   return (
     <Card className={cn("flex flex-col h-full", className)}>
-      <CardHeader className="drag-handle cursor-move">
+      <CardHeader>
         <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>

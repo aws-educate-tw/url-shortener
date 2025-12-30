@@ -15,7 +15,7 @@ export function ScalarWidget({
 }: ScalarWidgetProps) {
   return (
     <Card className={`h-full flex flex-col ${className}`}>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2 drag-handle cursor-move">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-sm font-medium">{title}</CardTitle>
       </CardHeader>
       <CardContent>

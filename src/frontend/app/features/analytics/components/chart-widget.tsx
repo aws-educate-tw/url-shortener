@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { DateRange } from "react-day-picker";
+import { GripVertical } from "lucide-react";
 import { DashboardWidget } from "../config/dashboard";
 import { ScalarWidget } from "./scalar-widget";
 import { TimeseriesWidget } from "./timeseries-widget";
@@ -77,145 +78,162 @@ export function ChartWidget({
     enabled: !!dateRange?.from, // Only fetch if date range is selected
   });
 
-  if (isLoading) {
-    return <Skeleton className="w-full h-full rounded-xl" />;
-  }
-
-  if (error) {
-    return (
-      <div className="flex items-center justify-center w-full h-full text-destructive">
-        Error loading data
-      </div>
-    );
-  }
-
-  if (!response) {
-    return null;
-  }
-
-  const hasData = response.data && response.data.length > 0;
-
-  if (config.type === "SCALAR") {
-    const rawValue = (response.data || [])[0]?.value || 0;
-    let formattedValue = String(rawValue);
-    let subtext = "";
-
-    // Frontend formatting logic (would usually be based on metric type metadata)
-    if (config.id === "total-clicks") {
-      formattedValue = Number(rawValue).toLocaleString();
-      // subtext = "+20.1% from last month"; // TODO: Calculate comparison
-    } else if (config.id === "active-links") {
-      // subtext = "+15 new links this week";
-    } else if (config.id === "avg-ctr") {
-      formattedValue = `${rawValue}%`;
-      // subtext = "+0.2% from last month";
-    } else if (config.id === "top-referrer") {
-      // subtext = "45% of total traffic";
+  const renderContent = () => {
+    if (isLoading) {
+      return <Skeleton className="w-full h-full rounded-xl" />;
     }
 
-    return (
-      <ScalarWidget
-        title={config.title}
-        value={formattedValue}
-        subtext={subtext}
-        className={className}
-      />
-    );
-  }
+    if (error) {
+      return (
+        <div className="flex items-center justify-center w-full h-full text-destructive">
+          Error loading data
+        </div>
+      );
+    }
 
-  if (!hasData) {
-    return (
-      <div
-        className={cn(
-          "flex flex-col items-center justify-center w-full h-full text-muted-foreground bg-card rounded-xl border shadow-sm p-6",
-          className
-        )}
-      >
-        <span className="text-sm font-medium">{config.title}</span>
-        <span className="text-xs mt-2">No data available</span>
+    if (!response) {
+      return null;
+    }
+
+    const hasData = response.data && response.data.length > 0;
+
+    if (config.type === "SCALAR") {
+      const rawValue = (response.data || [])[0]?.value || 0;
+      let formattedValue = String(rawValue);
+      let subtext = "";
+
+      // Frontend formatting logic (would usually be based on metric type metadata)
+      if (config.id === "total-clicks") {
+        formattedValue = Number(rawValue).toLocaleString();
+        // subtext = "+20.1% from last month"; // TODO: Calculate comparison
+      } else if (config.id === "active-links") {
+        // subtext = "+15 new links this week";
+      } else if (config.id === "avg-ctr") {
+        formattedValue = `${rawValue}%`;
+        // subtext = "+0.2% from last month";
+      } else if (config.id === "top-referrer") {
+        // subtext = "45% of total traffic";
+      }
+
+      return (
+        <ScalarWidget
+          title={config.title}
+          value={formattedValue}
+          subtext={subtext}
+          className={className}
+        />
+      );
+    }
+
+    if (!hasData) {
+      return (
+        <div
+          className={cn(
+            "flex flex-col items-center justify-center w-full h-full text-muted-foreground bg-card rounded-xl border shadow-sm p-6",
+            className
+          )}
+        >
+          <span className="text-sm font-medium">{config.title}</span>
+          <span className="text-xs mt-2">No data available</span>
+        </div>
+      );
+    }
+
+    if (config.type === "TIMESERIES") {
+      // Transform API Response for Recharts
+      // API returns { timestamp: ISOString, [metric]: number }
+      // Recharts needs { date: string, value: number } (or we configure it to read specific keys)
+
+      const metricKey = config.query.metric; // e.g., "clicks"
+      const transformedData = (response.data || []).map((item) => ({
+        date: item.timestamp ? item.timestamp.split("T")[0] : "", // Simple date formatting
+        value: Number(item[metricKey]),
+      }));
+
+      return (
+        <TimeseriesWidget
+          title={config.title}
+          description="Showing total clicks for the selected period."
+          data={transformedData}
+          metricLabel={config.query.metric}
+          color="hsl(var(--chart-1))"
+          className={className}
+        />
+      );
+    }
+
+    if (config.type === "TABLE") {
+      // Table widget can usually consume the API response data directly
+      // providing the column keys match.
+
+      return (
+        <TableWidget
+          title={config.title}
+          description="Most clicked links in the selected period."
+          data={response.data || []}
+          columns={[
+            {
+              key: "short_code",
+              label: "Short Code",
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              render: (value: any, row: any) => (
+                <div className="flex flex-col">
+                  <span>{value}</span>
+                  <span className="text-xs text-muted-foreground truncate max-w-[150px]">
+                    {row.long_url}
+                  </span>
+                </div>
+              ),
+            },
+            {
+              key: "clicks",
+              label: "Clicks",
+              align: "right",
+            },
+          ]}
+          className={className}
+        />
+      );
+    }
+
+    if (config.type === "PIE") {
+      // Transform API Response for Recharts Pie
+      // API returns { [dimension]: string, [metric]: number }
+      // Recharts needs { name: string, value: number }
+
+      const dimensionKey = config.query.group_by?.[0] || "unknown";
+      const metricKey = config.query.metric;
+
+      const transformedData = (response.data || []).map((item) => ({
+        name: String(item[dimensionKey]),
+        value: Number(item[metricKey]),
+      }));
+
+      return (
+        <PieWidget
+          title={config.title}
+          description="Distribution by device type."
+          data={transformedData}
+          className={className}
+        />
+      );
+    }
+
+    return <div>Unknown widget type: {config.type}</div>;
+  };
+
+  return (
+    <div className="relative group h-full w-full">
+      <div className="absolute top-2 left-2 z-50 cursor-move chart-drag-handle p-1 rounded">
+        <GripVertical className="h-4 w-4 text-muted-foreground/50" />
       </div>
-    );
-  }
-
-  if (config.type === "TIMESERIES") {
-    // Transform API Response for Recharts
-    // API returns { timestamp: ISOString, [metric]: number }
-    // Recharts needs { date: string, value: number } (or we configure it to read specific keys)
-
-    const metricKey = config.query.metric; // e.g., "clicks"
-    const transformedData = (response.data || []).map((item) => ({
-      date: item.timestamp ? item.timestamp.split("T")[0] : "", // Simple date formatting
-      value: Number(item[metricKey]),
-    }));
-
-    return (
-      <TimeseriesWidget
-        title={config.title}
-        description="Showing total clicks for the selected period."
-        data={transformedData}
-        metricLabel={config.query.metric}
-        color="hsl(var(--chart-1))"
-        className={className}
-      />
-    );
-  }
-
-  if (config.type === "TABLE") {
-    // Table widget can usually consume the API response data directly
-    // providing the column keys match.
-
-    return (
-      <TableWidget
-        title={config.title}
-        description="Most clicked links in the selected period."
-        data={response.data || []}
-        columns={[
-          {
-            key: "short_code",
-            label: "Short Code",
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            render: (value: any, row: any) => (
-              <div className="flex flex-col">
-                <span>{value}</span>
-                <span className="text-xs text-muted-foreground truncate max-w-[150px]">
-                  {row.long_url}
-                </span>
-              </div>
-            ),
-          },
-          {
-            key: "clicks",
-            label: "Clicks",
-            align: "right",
-          },
-        ]}
-        className={className}
-      />
-    );
-  }
-
-  if (config.type === "PIE") {
-    // Transform API Response for Recharts Pie
-    // API returns { [dimension]: string, [metric]: number }
-    // Recharts needs { name: string, value: number }
-
-    const dimensionKey = config.query.group_by?.[0] || "unknown";
-    const metricKey = config.query.metric;
-
-    const transformedData = (response.data || []).map((item) => ({
-      name: String(item[dimensionKey]),
-      value: Number(item[metricKey]),
-    }));
-
-    return (
-      <PieWidget
-        title={config.title}
-        description="Distribution by device type."
-        data={transformedData}
-        className={className}
-      />
-    );
-  }
-
-  return <div>Unknown widget type: {config.type}</div>;
+      <div
+        className="cancel-drag h-full w-full flex flex-col cursor-default"
+        onMouseDown={(e) => e.stopPropagation()}
+        onTouchStart={(e) => e.stopPropagation()}
+      >
+        {renderContent()}
+      </div>
+    </div>
+  );
 }

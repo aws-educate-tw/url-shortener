@@ -232,7 +232,8 @@ export default function AnalyticsRoute() {
             cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
             rowHeight={60}
             // @ts-expect-error - draggableHandle is missing in types but supported
-            draggableHandle=".drag-handle"
+            draggableHandle=".chart-drag-handle"
+            draggableCancel=".cancel-drag"
             width={width}
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             onLayoutChange={handleLayoutChange as any}

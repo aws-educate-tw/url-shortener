@@ -44,7 +44,7 @@ export function TimeseriesWidget({
 
   return (
     <Card className={`h-full flex flex-col ${className}`}>
-      <CardHeader className="drag-handle cursor-move">
+      <CardHeader>
         <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
