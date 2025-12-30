@@ -66,6 +66,7 @@ export default function AnalyticsRoute() {
   const [timezone, setTimezone] = useState<string>(
     Intl.DateTimeFormat().resolvedOptions().timeZone
   );
+  const [currentBreakpoint, setCurrentBreakpoint] = useState<string>("lg");
 
   const handleDateSelect = (range: DateRange | undefined) => {
     const adjustedRange = range
@@ -161,27 +162,38 @@ export default function AnalyticsRoute() {
   );
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleLayoutChange = useCallback((currentLayout: any[]) => {
-    setWidgets((prevWidgets) => {
-      const newWidgets = prevWidgets.map((widget) => {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const layoutItem = currentLayout.find((l: any) => l.i === widget.id);
-        if (layoutItem) {
-          return {
-            ...widget,
-            layout: {
-              ...widget.layout,
-              x: layoutItem.x,
-              y: layoutItem.y,
-              w: layoutItem.w,
-              h: layoutItem.h,
-            },
-          };
-        }
-        return widget;
+  const handleLayoutChange = useCallback(
+    (currentLayout: any[]) => {
+      // Only save layout changes if we are on the desktop breakpoint (lg)
+      // This prevents mobile auto-layout from overwriting the desktop configuration
+      if (currentBreakpoint !== "lg") return;
+
+      setWidgets((prevWidgets) => {
+        const newWidgets = prevWidgets.map((widget) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const layoutItem = currentLayout.find((l: any) => l.i === widget.id);
+          if (layoutItem) {
+            return {
+              ...widget,
+              layout: {
+                ...widget.layout,
+                x: layoutItem.x,
+                y: layoutItem.y,
+                w: layoutItem.w,
+                h: layoutItem.h,
+              },
+            };
+          }
+          return widget;
+        });
+        return newWidgets;
       });
-      return newWidgets;
-    });
+    },
+    [currentBreakpoint]
+  );
+
+  const handleBreakpointChange = useCallback((newBreakpoint: string) => {
+    setCurrentBreakpoint(newBreakpoint);
   }, []);
 
   const handleSaveLayout = () => {
@@ -316,6 +328,7 @@ export default function AnalyticsRoute() {
             width={width}
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             onLayoutChange={handleLayoutChange as any}
+            onBreakpointChange={handleBreakpointChange}
           >
             {widgets.map((widget) => (
               <div key={widget.id}>
