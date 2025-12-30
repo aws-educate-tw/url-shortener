@@ -1,6 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router";
-import { format, startOfDay, endOfDay } from "date-fns";
+import { format, startOfDay, endOfDay, subDays, subHours } from "date-fns";
 import {
   Calendar as CalendarIcon,
   X,
@@ -19,6 +19,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Popover,
   PopoverContent,
@@ -59,8 +61,8 @@ export default function AnalyticsRoute() {
       }
     }
     return {
-      from: startOfDay(new Date()),
-      to: endOfDay(new Date()),
+      from: subDays(new Date(), 7),
+      to: new Date(),
     };
   });
 
@@ -68,8 +70,15 @@ export default function AnalyticsRoute() {
     Intl.DateTimeFormat().resolvedOptions().timeZone
   );
   const [currentBreakpoint, setCurrentBreakpoint] = useState<string>("lg");
+  const [selectedPreset, setSelectedPreset] = useState<string | undefined>(
+    () => {
+      if (fromParam && toParam) return undefined;
+      return "Last 7 Days";
+    }
+  );
 
   const handleDateSelect = (range: DateRange | undefined) => {
+    setSelectedPreset(undefined);
     const adjustedRange = range
       ? {
           from: range.from,
@@ -89,6 +98,50 @@ export default function AnalyticsRoute() {
       newParams.set("to", adjustedRange.to.toISOString());
     } else {
       newParams.delete("to");
+    }
+    setSearchParams(newParams);
+  };
+
+  const handlePresetSelect = (range: DateRange, label: string) => {
+    setDate(range);
+    setSelectedPreset(label);
+    const newParams = new URLSearchParams(searchParams);
+    if (range.from) {
+      newParams.set("from", range.from.toISOString());
+    }
+    if (range.to) {
+      newParams.set("to", range.to.toISOString());
+    }
+    setSearchParams(newParams);
+  };
+
+  const handleTimeChange = (type: "from" | "to", timeStr: string) => {
+    if (!date) return;
+    const [hours, minutes] = timeStr.split(":").map(Number);
+    if (isNaN(hours) || isNaN(minutes)) return;
+
+    const newDate = { ...date };
+    if (type === "from" && newDate.from) {
+      const d = new Date(newDate.from);
+      d.setHours(hours);
+      d.setMinutes(minutes);
+      newDate.from = d;
+    } else if (type === "to" && newDate.to) {
+      const d = new Date(newDate.to);
+      d.setHours(hours);
+      d.setMinutes(minutes);
+      newDate.to = d;
+    }
+
+    setDate(newDate);
+    setSelectedPreset(undefined); // Clear preset on manual time change
+
+    const newParams = new URLSearchParams(searchParams);
+    if (newDate.from) {
+      newParams.set("from", newDate.from.toISOString());
+    }
+    if (newDate.to) {
+      newParams.set("to", newDate.to.toISOString());
     }
     setSearchParams(newParams);
   };
@@ -326,7 +379,9 @@ export default function AnalyticsRoute() {
                 )}
               >
                 <CalendarIcon className="mr-2 h-4 w-4" />
-                {date?.from ? (
+                {selectedPreset ? (
+                  <span>{selectedPreset}</span>
+                ) : date?.from ? (
                   date.to ? (
                     <>
                       {format(date.from, "LLL dd, y")} -{" "}
@@ -341,6 +396,76 @@ export default function AnalyticsRoute() {
               </Button>
             </PopoverTrigger>
             <PopoverContent className="w-auto p-0" align="end">
+              <div className="p-3 border-b space-y-2">
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() =>
+                      handlePresetSelect(
+                        {
+                          from: subHours(new Date(), 1),
+                          to: new Date(),
+                        },
+                        "Last 1 Hour"
+                      )
+                    }
+                  >
+                    Last 1 Hour
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() =>
+                      handlePresetSelect(
+                        {
+                          from: subHours(new Date(), 24),
+                          to: new Date(),
+                        },
+                        "Last 24 Hours"
+                      )
+                    }
+                  >
+                    Last 24 Hours
+                  </Button>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() =>
+                      handlePresetSelect(
+                        {
+                          from: subDays(new Date(), 7),
+                          to: new Date(),
+                        },
+                        "Last 7 Days"
+                      )
+                    }
+                  >
+                    Last 7 Days
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1"
+                    onClick={() =>
+                      handlePresetSelect(
+                        {
+                          from: subDays(new Date(), 30),
+                          to: new Date(),
+                        },
+                        "Last 30 Days"
+                      )
+                    }
+                  >
+                    Last 30 Days
+                  </Button>
+                </div>
+              </div>
               <Calendar
                 initialFocus
                 mode="range"
@@ -349,6 +474,28 @@ export default function AnalyticsRoute() {
                 onSelect={handleDateSelect}
                 numberOfMonths={2}
               />
+              <div className="p-3 border-t grid grid-cols-2 gap-4">
+                <div className="grid gap-2">
+                  <Label htmlFor="start-time">Start Time</Label>
+                  <Input
+                    id="start-time"
+                    type="time"
+                    value={date?.from ? format(date.from, "HH:mm") : ""}
+                    onChange={(e) => handleTimeChange("from", e.target.value)}
+                    disabled={!date?.from}
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="end-time">End Time</Label>
+                  <Input
+                    id="end-time"
+                    type="time"
+                    value={date?.to ? format(date.to, "HH:mm") : ""}
+                    onChange={(e) => handleTimeChange("to", e.target.value)}
+                    disabled={!date?.to}
+                  />
+                </div>
+              </div>
             </PopoverContent>
           </Popover>
         </div>
