@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { DateRange } from "react-day-picker";
 import { GripVertical } from "lucide-react";
+import { eachDayOfInterval, format, parseISO } from "date-fns";
 import { DashboardWidget } from "../config/dashboard";
 import { ScalarWidget } from "./scalar-widget";
 import { TimeseriesWidget } from "./timeseries-widget";
@@ -145,10 +146,39 @@ export function ChartWidget({
       // Recharts needs { date: string, value: number } (or we configure it to read specific keys)
 
       const metricKey = config.query.metric; // e.g., "clicks"
-      const transformedData = (response.data || []).map((item) => ({
-        date: item.timestamp ? item.timestamp.split("T")[0] : "", // Simple date formatting
-        value: Number(item[metricKey]),
-      }));
+
+      // Fill in missing dates with 0
+      let transformedData: { date: string; value: number }[] = [];
+
+      if (dateRange?.from && dateRange?.to) {
+        const interval = eachDayOfInterval({
+          start: dateRange.from,
+          end: dateRange.to,
+        });
+
+        // Create a map for quick lookup of existing data
+        const dataMap = new Map();
+        (response.data || []).forEach((item) => {
+          if (item.timestamp) {
+            const dateStr = item.timestamp.split("T")[0];
+            dataMap.set(dateStr, Number(item[metricKey]));
+          }
+        });
+
+        transformedData = interval.map((date) => {
+          const dateStr = format(date, "yyyy-MM-dd");
+          return {
+            date: dateStr,
+            value: dataMap.get(dateStr) || 0,
+          };
+        });
+      } else {
+        // Fallback if no date range (shouldn't happen due to enabled check)
+        transformedData = (response.data || []).map((item) => ({
+          date: item.timestamp ? item.timestamp.split("T")[0] : "",
+          value: Number(item[metricKey]),
+        }));
+      }
 
       return (
         <TimeseriesWidget
