@@ -74,8 +74,8 @@ export function BarListWidget({
             margin={{
               left: 0,
               right: 0,
-              top: 0,
-              bottom: 0,
+              top: 5,
+              bottom: 5,
             }}
             barCategoryGap="20%"
           >
@@ -86,6 +86,7 @@ export function BarListWidget({
               tickMargin={10}
               axisLine={false}
               width={100} // Fixed width for labels
+              interval={0} // Force all labels to show
               tickFormatter={(value) => {
                 // Decode URL encoded values (e.g. City names)
                 try {
