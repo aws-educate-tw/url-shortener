@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { format, startOfDay, endOfDay } from "date-fns";
 import {
@@ -7,6 +7,7 @@ import {
   LayoutDashboard,
   Save,
   CheckCircle2,
+  Copy,
 } from "lucide-react";
 import { DateRange } from "react-day-picker";
 import { toast } from "sonner";
@@ -147,6 +148,19 @@ export default function AnalyticsRoute() {
     return defaultDashboard;
   });
 
+  // Auto-save layout changes
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({
+          version: DASHBOARD_CONFIG_VERSION,
+          widgets: widgets,
+        })
+      );
+    }
+  }, [widgets]);
+
   // Generate layouts for RGL based on current widgets state
   const layouts = useMemo(
     () => ({
@@ -156,6 +170,8 @@ export default function AnalyticsRoute() {
         y: widget.layout.y,
         w: widget.layout.w,
         h: widget.layout.h,
+        minW: widget.layout.minW,
+        minH: widget.layout.minH,
       })),
     }),
     [widgets]
@@ -164,9 +180,8 @@ export default function AnalyticsRoute() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleLayoutChange = useCallback(
     (currentLayout: any[]) => {
-      // Only save layout changes if we are on the desktop breakpoint (lg)
-      // This prevents mobile auto-layout from overwriting the desktop configuration
-      if (currentBreakpoint !== "lg") return;
+      // Save layout changes regardless of breakpoint
+      // This ensures user adjustments are always persisted
 
       setWidgets((prevWidgets) => {
         const newWidgets = prevWidgets.map((widget) => {
@@ -229,6 +244,23 @@ export default function AnalyticsRoute() {
     ));
   };
 
+  const handleCopyConfig = () => {
+    const config = {
+      version: DASHBOARD_CONFIG_VERSION,
+      widgets: widgets,
+    };
+    navigator.clipboard.writeText(JSON.stringify(config));
+    toast.custom((t) => (
+      <ToastContent
+        t={t}
+        title="Config Copied"
+        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+      >
+        Dashboard configuration copied to clipboard.
+      </ToastContent>
+    ));
+  };
+
   return (
     <div className="flex flex-col gap-4 p-4 md:p-8">
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -260,6 +292,14 @@ export default function AnalyticsRoute() {
               title="Save Layout"
             >
               <Save className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={handleCopyConfig}
+              title="Copy Config"
+            >
+              <Copy className="h-4 w-4" />
             </Button>
           </div>
           <Select value={timezone} onValueChange={setTimezone}>

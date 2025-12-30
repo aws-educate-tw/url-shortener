@@ -454,7 +454,7 @@ export function ChartWidget({
         <GripVertical className="h-4 w-4 text-muted-foreground/50" />
       </div>
       <div
-        className="cancel-drag h-full w-full flex flex-col cursor-default"
+        className="cancel-drag h-full w-full flex flex-col cursor-default select-text"
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
       >

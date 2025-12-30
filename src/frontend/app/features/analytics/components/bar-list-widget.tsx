@@ -12,6 +12,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { cn } from "@/lib/utils";
 
 interface BarListWidgetProps {
   title: string;
@@ -56,13 +57,16 @@ export function BarListWidget({
   });
 
   return (
-    <Card className={className}>
+    <Card className={cn("flex flex-col h-full", className)}>
       <CardHeader>
         <CardTitle>{title}</CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
-      <CardContent>
-        <ChartContainer config={chartConfig}>
+      <CardContent className="flex-1 min-h-0">
+        <ChartContainer
+          config={chartConfig}
+          className="aspect-auto h-full w-full"
+        >
           <BarChart
             accessibilityLayer
             data={coloredData}
