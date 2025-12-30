@@ -58,6 +58,20 @@ const fetchAnalytics = async (
     end = fromZonedTime(toStr, timezone).toISOString();
   }
 
+  const activeFilters = { ...config.query.filters, ...filters };
+  // Remove group_by fields that are already constrained by filters
+  const groupBy = config.query.group_by?.filter(
+    (field) => !activeFilters[field]
+  );
+  const isGroupByEmpty = !groupBy || groupBy.length === 0;
+
+  // If we filtered out all group_by fields (e.g. filtering by short_code on Top Links),
+  // we must switch to SCALAR view because TABLE view requires at least 1 dimension.
+  const effectiveViewType =
+    isGroupByEmpty && (config.type === "TABLE" || config.type === "PIE")
+      ? "SCALAR"
+      : config.type;
+
   const query = {
     time_range: {
       start,
@@ -67,11 +81,11 @@ const fetchAnalytics = async (
       {
         metric: config.query.metric,
         view: {
-          type: config.type,
+          type: effectiveViewType,
           interval: config.type === "TIMESERIES" ? "1d" : undefined,
         },
-        filters: { ...config.query.filters, ...filters },
-        group_by: config.query.group_by,
+        filters: activeFilters,
+        group_by: isGroupByEmpty ? undefined : groupBy,
       },
     ],
   };
@@ -80,6 +94,24 @@ const fetchAnalytics = async (
     "/analytics/query",
     query
   );
+
+  // If we switched to SCALAR, we need to inject the filtered values back into the response
+  // so that the Table/Pie widgets can render correctly (they expect the dimension keys).
+  if (effectiveViewType === "SCALAR" && config.type !== "SCALAR") {
+    const enrichedData = (response.data.data || []).map(
+      (item: Record<string, any>) => {
+        const newItem = { ...item };
+        config.query.group_by?.forEach((field) => {
+          if (activeFilters[field]) {
+            newItem[field] = activeFilters[field];
+          }
+        });
+        return newItem;
+      }
+    );
+    return { ...response.data, data: enrichedData };
+  }
+
   return response.data;
 };
 
@@ -107,8 +139,14 @@ export function ChartWidget({
 
     if (error) {
       return (
-        <div className="flex items-center justify-center w-full h-full text-destructive">
-          Error loading data
+        <div
+          className={cn(
+            "flex flex-col items-center justify-center w-full h-full text-destructive bg-card rounded-xl border shadow-sm p-6",
+            className
+          )}
+        >
+          <span className="text-sm font-medium">{config.title}</span>
+          <span className="text-xs mt-2">Error loading data</span>
         </div>
       );
     }

@@ -36,6 +36,7 @@ import {
   DASHBOARD_CONFIG_VERSION,
 } from "../config/dashboard";
 import { ChartWidget } from "../components/chart-widget";
+import { AnalyticsFilters } from "../components/analytics-filters";
 import { ToastContent } from "@/components/common/toast-content";
 
 const STORAGE_KEY = "analytics-dashboard-config";
@@ -43,6 +44,7 @@ const STORAGE_KEY = "analytics-dashboard-config";
 export default function AnalyticsRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const shortCodeFilter = searchParams.get("short_code");
+  const domainFilter = searchParams.get("domain") || "local-dev.awsedu.tw";
 
   const fromParam = searchParams.get("from");
   const toParam = searchParams.get("to");
@@ -89,24 +91,36 @@ export default function AnalyticsRoute() {
     setSearchParams(newParams);
   };
 
+  const handleFilterChange = (filters: {
+    domain: string;
+    shortCode?: string;
+  }) => {
+    const newParams = new URLSearchParams(searchParams);
+    if (filters.domain) {
+      newParams.set("domain", filters.domain);
+    } else {
+      newParams.delete("domain");
+    }
+    if (filters.shortCode) {
+      newParams.set("short_code", filters.shortCode);
+    } else {
+      newParams.delete("short_code");
+    }
+    setSearchParams(newParams);
+  };
+
   const { width, containerRef, mounted } = useContainerWidth();
 
   // Global Filters
   const filters = useMemo(() => {
     const f: Record<string, string> = {
-      domain: "local-dev.awsedu.tw", // TODO: Make this dynamic based on environment
+      domain: domainFilter,
     };
     if (shortCodeFilter) {
       f.short_code = shortCodeFilter;
     }
     return f;
-  }, [shortCodeFilter]);
-
-  const clearShortCodeFilter = () => {
-    const newParams = new URLSearchParams(searchParams);
-    newParams.delete("short_code");
-    setSearchParams(newParams);
-  };
+  }, [shortCodeFilter, domainFilter]);
 
   // Load config from localStorage or use default
   const [widgets, setWidgets] = useState<DashboardWidget[]>(() => {
@@ -211,22 +225,13 @@ export default function AnalyticsRoute() {
           <p className="text-muted-foreground">
             Overview of your link performance.
           </p>
-          {shortCodeFilter && (
-            <div className="mt-2">
-              <Badge variant="secondary" className="gap-1">
-                Filter: {shortCodeFilter}
-                <button
-                  onClick={clearShortCodeFilter}
-                  className="ml-1 rounded-full hover:bg-muted p-0.5"
-                >
-                  <X className="h-3 w-3" />
-                  <span className="sr-only">Clear filter</span>
-                </button>
-              </Badge>
-            </div>
-          )}
         </div>
         <div className="flex items-center gap-2">
+          <AnalyticsFilters
+            domain={domainFilter}
+            shortCode={shortCodeFilter || undefined}
+            onFilterChange={handleFilterChange}
+          />
           <div className="flex items-center gap-1 mr-2">
             <Button
               variant="outline"
