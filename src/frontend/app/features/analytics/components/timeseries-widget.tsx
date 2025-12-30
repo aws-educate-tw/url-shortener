@@ -72,7 +72,7 @@ export function TimeseriesWidget({
             />
             <Area
               dataKey="value"
-              type="natural"
+              type="monotone"
               fill={color}
               fillOpacity={0.4}
               stroke={color}
