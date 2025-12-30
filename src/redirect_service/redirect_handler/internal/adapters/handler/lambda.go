@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/aws-educate-tw/url-shortener/src/redirect_service/redirect_handler/internal/adapters/analytics"
+	"github.com/aws-educate-tw/url-shortener/src/redirect_service/redirect_handler/internal/domain"
 	"github.com/aws-educate-tw/url-shortener/src/redirect_service/redirect_handler/internal/service"
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambdacontext"
@@ -156,11 +157,17 @@ func getHeader(headers map[string]string, key string) string {
 }
 
 func getReferer(headers map[string]string) string {
-	// Prioritize x-short-url-referer header from CloudFront Function
-	if v := getHeader(headers, "x-short-url-referer"); v != "" {
-		return v
+	// 1. Get raw referer from headers
+	rawRef := getHeader(headers, "x-short-url-referer")
+	if rawRef == "" {
+		rawRef = getHeader(headers, "Referer")
 	}
-	return getHeader(headers, "Referer")
+
+	// 2. Get User-Agent
+	ua := getHeader(headers, "User-Agent")
+
+	// 3. Use Domain Logic to determine source
+	return domain.ParseTrafficSource(rawRef, ua)
 }
 
 func getDeviceType(headers map[string]string) string {
