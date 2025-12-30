@@ -1,7 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { DateRange } from "react-day-picker";
 import { GripVertical } from "lucide-react";
-import { eachDayOfInterval, format, parseISO } from "date-fns";
+import { eachDayOfInterval, format } from "date-fns";
+import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import { DashboardWidget } from "../config/dashboard";
 import { ScalarWidget } from "./scalar-widget";
 import { TimeseriesWidget } from "./timeseries-widget";
@@ -15,6 +16,7 @@ interface ChartWidgetProps {
   config: DashboardWidget;
   filters?: Record<string, string>; // Global filters (e.g., short_code)
   dateRange?: DateRange;
+  timezone?: string;
   className?: string;
 }
 
@@ -36,12 +38,29 @@ interface AnalyticsResponse {
 const fetchAnalytics = async (
   config: DashboardWidget,
   filters?: Record<string, string>,
-  dateRange?: DateRange
+  dateRange?: DateRange,
+  timezone: string = "UTC"
 ): Promise<AnalyticsResponse> => {
+  // Convert local date selection to target timezone UTC start/end
+  let start: string | undefined;
+  let end: string | undefined;
+
+  if (dateRange?.from) {
+    // Treat the selected date as being in the target timezone
+    // e.g. Selected "2023-12-01" (Local) -> "2023-12-01 00:00:00" in Target Timezone -> UTC
+    const fromStr = format(dateRange.from, "yyyy-MM-dd HH:mm:ss");
+    start = fromZonedTime(fromStr, timezone).toISOString();
+  }
+
+  if (dateRange?.to) {
+    const toStr = format(dateRange.to, "yyyy-MM-dd HH:mm:ss");
+    end = fromZonedTime(toStr, timezone).toISOString();
+  }
+
   const query = {
     time_range: {
-      start: dateRange?.from ? dateRange.from.toISOString() : undefined,
-      end: dateRange?.to ? dateRange.to.toISOString() : undefined,
+      start,
+      end,
     },
     queries: [
       {
@@ -67,6 +86,7 @@ export function ChartWidget({
   config,
   filters,
   dateRange,
+  timezone = "UTC",
   className,
 }: ChartWidgetProps) {
   const {
@@ -74,8 +94,8 @@ export function ChartWidget({
     isLoading,
     error,
   } = useQuery({
-    queryKey: ["analytics", config.id, filters, dateRange],
-    queryFn: () => fetchAnalytics(config, filters, dateRange),
+    queryKey: ["analytics", config.id, filters, dateRange, timezone],
+    queryFn: () => fetchAnalytics(config, filters, dateRange, timezone),
     enabled: !!dateRange?.from, // Only fetch if date range is selected
   });
 
@@ -160,7 +180,9 @@ export function ChartWidget({
         const dataMap = new Map();
         (response.data || []).forEach((item) => {
           if (item.timestamp) {
-            const dateStr = item.timestamp.split("T")[0];
+            // Convert UTC timestamp to target timezone
+            const zonedDate = toZonedTime(item.timestamp, timezone);
+            const dateStr = format(zonedDate, "yyyy-MM-dd");
             dataMap.set(dateStr, Number(item[metricKey]));
           }
         });
@@ -174,10 +196,17 @@ export function ChartWidget({
         });
       } else {
         // Fallback if no date range (shouldn't happen due to enabled check)
-        transformedData = (response.data || []).map((item) => ({
-          date: item.timestamp ? item.timestamp.split("T")[0] : "",
-          value: Number(item[metricKey]),
-        }));
+        transformedData = (response.data || []).map((item) => {
+          let dateStr = "";
+          if (item.timestamp) {
+            const zonedDate = toZonedTime(item.timestamp, timezone);
+            dateStr = format(zonedDate, "yyyy-MM-dd");
+          }
+          return {
+            date: dateStr,
+            value: Number(item[metricKey]),
+          };
+        });
       }
 
       return (

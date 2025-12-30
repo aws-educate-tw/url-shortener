@@ -17,6 +17,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   defaultDashboard,
   DashboardWidget,
   DASHBOARD_CONFIG_VERSION,
@@ -45,6 +52,10 @@ export default function AnalyticsRoute() {
       to: endOfDay(new Date()),
     };
   });
+
+  const [timezone, setTimezone] = useState<string>(
+    Intl.DateTimeFormat().resolvedOptions().timeZone
+  );
 
   const handleDateSelect = (range: DateRange | undefined) => {
     const adjustedRange = range
@@ -184,6 +195,19 @@ export default function AnalyticsRoute() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          <Select value={timezone} onValueChange={setTimezone}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Select timezone" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="UTC">UTC</SelectItem>
+              <SelectItem value="Asia/Taipei">Taipei (UTC+8)</SelectItem>
+              <SelectItem value="America/New_York">New York (UTC-5)</SelectItem>
+              <SelectItem value="Europe/London">London (UTC+0)</SelectItem>
+              <SelectItem value="Europe/Paris">Paris (UTC+1)</SelectItem>
+              <SelectItem value="Asia/Tokyo">Tokyo (UTC+9)</SelectItem>
+            </SelectContent>
+          </Select>
           <Popover>
             <PopoverTrigger asChild>
               <Button
@@ -244,6 +268,7 @@ export default function AnalyticsRoute() {
                   config={widget}
                   filters={filters}
                   dateRange={date}
+                  timezone={timezone}
                 />
               </div>
             ))}
