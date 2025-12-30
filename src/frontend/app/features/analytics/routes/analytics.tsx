@@ -29,10 +29,47 @@ export default function AnalyticsRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const shortCodeFilter = searchParams.get("short_code");
 
-  const [date, setDate] = useState<DateRange | undefined>({
-    from: startOfDay(new Date()),
-    to: endOfDay(new Date()),
+  const fromParam = searchParams.get("from");
+  const toParam = searchParams.get("to");
+
+  const [date, setDate] = useState<DateRange | undefined>(() => {
+    if (fromParam && toParam) {
+      const from = new Date(fromParam);
+      const to = new Date(toParam);
+      if (!isNaN(from.getTime()) && !isNaN(to.getTime())) {
+        return { from, to };
+      }
+    }
+    return {
+      from: startOfDay(new Date()),
+      to: endOfDay(new Date()),
+    };
   });
+
+  const handleDateSelect = (range: DateRange | undefined) => {
+    const adjustedRange = range
+      ? {
+          from: range.from,
+          to: range.to ? endOfDay(range.to) : undefined,
+        }
+      : undefined;
+
+    setDate(adjustedRange);
+
+    const newParams = new URLSearchParams(searchParams);
+    if (adjustedRange?.from) {
+      newParams.set("from", adjustedRange.from.toISOString());
+    } else {
+      newParams.delete("from");
+    }
+    if (adjustedRange?.to) {
+      newParams.set("to", adjustedRange.to.toISOString());
+    } else {
+      newParams.delete("to");
+    }
+    setSearchParams(newParams);
+  };
+
   const { width, containerRef, mounted } = useContainerWidth();
 
   // Global Filters
@@ -178,7 +215,7 @@ export default function AnalyticsRoute() {
                 mode="range"
                 defaultMonth={date?.from}
                 selected={date}
-                onSelect={setDate}
+                onSelect={handleDateSelect}
                 numberOfMonths={2}
               />
             </PopoverContent>

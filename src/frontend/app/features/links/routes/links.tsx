@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,6 +13,7 @@ import {
   Pencil,
   CheckCircle,
   AlertCircle,
+  BarChart2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -104,6 +106,7 @@ export default function LinksRoute() {
   const [selectedDomain, setSelectedDomain] = useState<string>(
     "local-dev.awsedu.tw"
   );
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
 
   const { data, isLoading, isError } = useQuery({
@@ -589,6 +592,16 @@ export default function LinksRoute() {
                           >
                             <ExternalLink className="mr-2 h-4 w-4" />
                             Visit Link
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              navigate(
+                                `/dashboard/analytics?short_code=${link.short_code}`
+                              )
+                            }
+                          >
+                            <BarChart2 className="mr-2 h-4 w-4" />
+                            View Analytics
                           </DropdownMenuItem>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem
