@@ -19,7 +19,7 @@ export interface DashboardWidget {
   };
 }
 
-export const DASHBOARD_CONFIG_VERSION = 1;
+export const DASHBOARD_CONFIG_VERSION = 2;
 
 export const defaultDashboard: DashboardWidget[] = [
   {
@@ -46,8 +46,8 @@ export const defaultDashboard: DashboardWidget[] = [
   {
     id: "top-referrer",
     title: "Top Referrer",
-    type: "SCALAR",
-    query: { metric: "top_referrer" },
+    type: "TABLE",
+    query: { metric: "clicks", group_by: ["referrer"] },
     layout: { x: 9, y: 0, w: 3, h: 2 },
   },
   {

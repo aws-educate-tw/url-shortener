@@ -225,31 +225,70 @@ export function ChartWidget({
       // Table widget can usually consume the API response data directly
       // providing the column keys match.
 
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let columns: any[] = [];
+
+      if (config.id === "top-referrer") {
+        columns = [
+          {
+            key: "referrer",
+            label: "Referrer",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            render: (value: any) => {
+              const displayValue =
+                !value || (typeof value === "string" && value.trim() === "")
+                  ? "Direct / None"
+                  : value;
+              return (
+                <span
+                  className="truncate max-w-[150px] block"
+                  title={displayValue}
+                >
+                  {displayValue}
+                </span>
+              );
+            },
+          },
+          {
+            key: "clicks",
+            label: "Clicks",
+            align: "right",
+          },
+        ];
+      } else {
+        // Default to Top Links
+        columns = [
+          {
+            key: "short_code",
+            label: "Short Code",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            render: (value: any, row: any) => (
+              <div className="flex flex-col">
+                <span>{value}</span>
+                <span className="text-xs text-muted-foreground truncate max-w-[150px]">
+                  {row.long_url}
+                </span>
+              </div>
+            ),
+          },
+          {
+            key: "clicks",
+            label: "Clicks",
+            align: "right",
+          },
+        ];
+      }
+
       return (
         <TableWidget
           title={config.title}
-          description="Most clicked links in the selected period."
+          description={
+            config.id === "top-referrer"
+              ? "Top traffic sources."
+              : "Most clicked links in the selected period."
+          }
           data={response.data || []}
-          columns={[
-            {
-              key: "short_code",
-              label: "Short Code",
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              render: (value: any, row: any) => (
-                <div className="flex flex-col">
-                  <span>{value}</span>
-                  <span className="text-xs text-muted-foreground truncate max-w-[150px]">
-                    {row.long_url}
-                  </span>
-                </div>
-              ),
-            },
-            {
-              key: "clicks",
-              label: "Clicks",
-              align: "right",
-            },
-          ]}
+          columns={columns}
           className={className}
         />
       );
