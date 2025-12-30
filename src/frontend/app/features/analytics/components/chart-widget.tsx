@@ -178,6 +178,7 @@ export function ChartWidget({
       return (
         <ScalarWidget
           title={config.title}
+          description={config.description}
           value={formattedValue}
           subtext={subtext}
           className={className}
@@ -251,7 +252,10 @@ export function ChartWidget({
       return (
         <TimeseriesWidget
           title={config.title}
-          description="Showing total clicks for the selected period."
+          description={
+            config.description ||
+            "Showing total clicks for the selected period."
+          }
           data={transformedData}
           metricLabel={config.query.metric}
           color="hsl(var(--chart-1))"
@@ -275,9 +279,10 @@ export function ChartWidget({
           <BarListWidget
             title={config.title}
             description={
-              config.id === "top-countries"
+              config.description ||
+              (config.id === "top-countries"
                 ? "Top countries by clicks."
-                : "Top cities by clicks."
+                : "Top cities by clicks.")
             }
             data={transformedData}
             metricLabel={metricKey}
@@ -405,9 +410,10 @@ export function ChartWidget({
         <TableWidget
           title={config.title}
           description={
-            config.id === "top-referrer"
+            config.description ||
+            (config.id === "top-referrer"
               ? "Top traffic sources."
-              : "Most clicked links in the selected period."
+              : "Most clicked links in the selected period.")
           }
           data={response.data || []}
           columns={columns}
@@ -432,7 +438,7 @@ export function ChartWidget({
       return (
         <PieWidget
           title={config.title}
-          description="Distribution by device type."
+          description={config.description || "Distribution by device type."}
           data={transformedData}
           className={className}
         />

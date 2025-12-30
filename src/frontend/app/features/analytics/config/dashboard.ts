@@ -1,6 +1,7 @@
 export interface DashboardWidget {
   id: string;
   title: string;
+  description?: string;
   type: "SCALAR" | "TIMESERIES" | "TABLE" | "PIE";
   query: {
     metric: string;
@@ -19,36 +20,32 @@ export interface DashboardWidget {
   };
 }
 
-export const DASHBOARD_CONFIG_VERSION = 4;
+export const DASHBOARD_CONFIG_VERSION = 5;
 
 export const defaultDashboard: DashboardWidget[] = [
   {
     id: "total-clicks",
     title: "Total Clicks",
+    description: "Total number of clicks",
     type: "SCALAR",
     query: { metric: "clicks" },
-    layout: { x: 0, y: 0, w: 3, h: 2 },
-  },
-  {
-    id: "active-links",
-    title: "Active Links",
-    type: "SCALAR",
-    query: { metric: "active_links" },
-    layout: { x: 3, y: 0, w: 3, h: 2 },
+    layout: { x: 0, y: 0, w: 4, h: 2 },
   },
   {
     id: "avg-ctr",
     title: "Avg. CTR",
+    description: "Average Click-Through Rate",
     type: "SCALAR",
     query: { metric: "ctr" },
-    layout: { x: 6, y: 0, w: 3, h: 2 },
+    layout: { x: 4, y: 0, w: 4, h: 2 },
   },
   {
     id: "top-referrer",
     title: "Top Referrer",
+    description: "Top traffic sources",
     type: "TABLE",
     query: { metric: "clicks", group_by: ["referrer"] },
-    layout: { x: 9, y: 0, w: 3, h: 2 },
+    layout: { x: 8, y: 0, w: 4, h: 2 },
   },
   {
     id: "clicks-chart",
