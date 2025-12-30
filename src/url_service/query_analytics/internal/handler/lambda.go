@@ -272,26 +272,16 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 	// Partition Pruning Logic
 	var paths []string
 	domainName, hasDomain := q.Filters["domain"]
+	isDomainPruned := false
 
-	startTime := timeRange.Start()
-	endTime := timeRange.End()
-
-	// If we have domain and valid time range, generate specific paths
-	if hasDomain && !startTime.IsZero() && !endTime.IsZero() {
-		// Iterate from start to end by day
-		current := startTime
-		for !current.After(endTime) {
-			// Construct path: s3://bucket/analytics/domain={domain}/year={y}/month={m}/day={d}/**/*.parquet
-			path := fmt.Sprintf("s3://%s/analytics/domain=%s/year=%d/month=%02d/day=%02d/**/*.parquet",
-				bucketName, domainName, current.Year(), current.Month(), current.Day())
-			paths = append(paths, fmt.Sprintf("'%s'", path))
-			// Next day
-			current = current.AddDate(0, 0, 1)
-		}
-	} else if hasDomain {
-		// Only domain is known, scan all dates for this domain
+	// If we have domain, scan all dates for this domain
+	// Note: We previously tried to iterate by day, but DuckDB errors if any of the generated paths
+	// (e.g. for a specific day) contains no files. So we fall back to scanning the entire domain folder
+	// and letting DuckDB filter by timestamp in the WHERE clause.
+	if hasDomain {
 		path := fmt.Sprintf("s3://%s/analytics/domain=%s/**/*.parquet", bucketName, domainName)
 		paths = append(paths, fmt.Sprintf("'%s'", path))
+		isDomainPruned = true
 	} else {
 		// Fallback to full scan
 		paths = append(paths, fmt.Sprintf("'s3://%s/analytics/**/*.parquet'", bucketName))
@@ -351,6 +341,11 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 
 	// Filters
 	for k, v := range q.Filters {
+		// If domain was used for partition pruning, we don't need to filter it again in SQL
+		// This avoids potential issues where the domain column in the file might differ slightly or be missing
+		if k == "domain" && isDomainPruned {
+			continue
+		}
 		sb.WriteString(fmt.Sprintf(" AND %s = ?", mapColumn(k)))
 		args = append(args, v)
 	}
