@@ -8,6 +8,7 @@ import { ScalarWidget } from "./scalar-widget";
 import { TimeseriesWidget } from "./timeseries-widget";
 import { TableWidget } from "./table-widget";
 import { PieWidget } from "./pie-widget";
+import { BarListWidget } from "./bar-list-widget";
 import { apiClient } from "@/core/http/axios";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
@@ -222,6 +223,31 @@ export function ChartWidget({
     }
 
     if (config.type === "TABLE") {
+      // Check if we should render as a Bar Chart instead
+      if (config.visualization?.chartType === "bar") {
+        const dimensionKey = config.query.group_by?.[0] || "unknown";
+        const metricKey = config.query.metric;
+
+        const transformedData = (response.data || []).map((item) => ({
+          name: String(item[dimensionKey]) || "Unknown",
+          value: Number(item[metricKey]),
+        }));
+
+        return (
+          <BarListWidget
+            title={config.title}
+            description={
+              config.id === "top-countries"
+                ? "Top countries by clicks."
+                : "Top cities by clicks."
+            }
+            data={transformedData}
+            metricLabel={metricKey}
+            className={className}
+          />
+        );
+      }
+
       // Table widget can usually consume the API response data directly
       // providing the column keys match.
 
@@ -239,6 +265,64 @@ export function ChartWidget({
                 !value || (typeof value === "string" && value.trim() === "")
                   ? "Direct / None"
                   : value;
+              return (
+                <span
+                  className="truncate max-w-[150px] block"
+                  title={displayValue}
+                >
+                  {displayValue}
+                </span>
+              );
+            },
+          },
+          {
+            key: "clicks",
+            label: "Clicks",
+            align: "right",
+          },
+        ];
+      } else if (config.id === "top-countries") {
+        columns = [
+          {
+            key: "country",
+            label: "Country",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            render: (value: any) => {
+              let displayValue = value || "Unknown";
+              try {
+                displayValue = decodeURIComponent(displayValue);
+              } catch (e) {
+                // Ignore decoding errors
+              }
+              return (
+                <span
+                  className="truncate max-w-[150px] block"
+                  title={displayValue}
+                >
+                  {displayValue}
+                </span>
+              );
+            },
+          },
+          {
+            key: "clicks",
+            label: "Clicks",
+            align: "right",
+          },
+        ];
+      } else if (config.id === "top-cities") {
+        columns = [
+          {
+            key: "city",
+            label: "City",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            render: (value: any) => {
+              let displayValue = value || "Unknown";
+              try {
+                displayValue = decodeURIComponent(displayValue);
+              } catch (e) {
+                // Ignore decoding errors
+              }
               return (
                 <span
                   className="truncate max-w-[150px] block"

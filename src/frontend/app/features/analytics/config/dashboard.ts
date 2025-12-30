@@ -19,7 +19,7 @@ export interface DashboardWidget {
   };
 }
 
-export const DASHBOARD_CONFIG_VERSION = 2;
+export const DASHBOARD_CONFIG_VERSION = 4;
 
 export const defaultDashboard: DashboardWidget[] = [
   {
@@ -71,5 +71,21 @@ export const defaultDashboard: DashboardWidget[] = [
     type: "PIE",
     query: { metric: "clicks", group_by: ["device"] },
     layout: { x: 0, y: 6, w: 4, h: 4 },
+  },
+  {
+    id: "top-countries",
+    title: "Top Countries",
+    type: "TABLE",
+    query: { metric: "clicks", group_by: ["country"] },
+    layout: { x: 4, y: 6, w: 4, h: 4 },
+    visualization: { chartType: "bar" },
+  },
+  {
+    id: "top-cities",
+    title: "Top Cities",
+    type: "TABLE",
+    query: { metric: "clicks", group_by: ["city"] },
+    layout: { x: 8, y: 6, w: 4, h: 4 },
+    visualization: { chartType: "bar" },
   },
 ];
