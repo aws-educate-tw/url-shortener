@@ -1,8 +1,15 @@
 import { useState, useMemo, useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { format, startOfDay, endOfDay } from "date-fns";
-import { Calendar as CalendarIcon, X } from "lucide-react";
+import {
+  Calendar as CalendarIcon,
+  X,
+  LayoutDashboard,
+  Save,
+  CheckCircle2,
+} from "lucide-react";
 import { DateRange } from "react-day-picker";
+import { toast } from "sonner";
 import { Responsive, useContainerWidth } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import "@/styles/grid-layout.css";
@@ -29,6 +36,7 @@ import {
   DASHBOARD_CONFIG_VERSION,
 } from "../config/dashboard";
 import { ChartWidget } from "../components/chart-widget";
+import { ToastContent } from "@/components/common/toast-content";
 
 const STORAGE_KEY = "analytics-dashboard-config";
 
@@ -158,18 +166,42 @@ export default function AnalyticsRoute() {
         }
         return widget;
       });
-
-      // Save to localStorage
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: DASHBOARD_CONFIG_VERSION,
-          widgets: newWidgets,
-        })
-      );
       return newWidgets;
     });
   }, []);
+
+  const handleSaveLayout = () => {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({
+        version: DASHBOARD_CONFIG_VERSION,
+        widgets: widgets,
+      })
+    );
+    toast.custom((t) => (
+      <ToastContent
+        t={t}
+        title="Layout Saved"
+        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+      >
+        Your dashboard layout has been successfully saved.
+      </ToastContent>
+    ));
+  };
+
+  const handleResetLayout = () => {
+    setWidgets(defaultDashboard);
+    localStorage.removeItem(STORAGE_KEY);
+    toast.custom((t) => (
+      <ToastContent
+        t={t}
+        title="Layout Reset"
+        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+      >
+        Dashboard layout has been reset to default.
+      </ToastContent>
+    ));
+  };
 
   return (
     <div className="flex flex-col gap-4 p-4 md:p-8">
@@ -195,6 +227,24 @@ export default function AnalyticsRoute() {
           )}
         </div>
         <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 mr-2">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={handleResetLayout}
+              title="Reset Layout"
+            >
+              <LayoutDashboard className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={handleSaveLayout}
+              title="Save Layout"
+            >
+              <Save className="h-4 w-4" />
+            </Button>
+          </div>
           <Select value={timezone} onValueChange={setTimezone}>
             <SelectTrigger className="w-[180px]">
               <SelectValue placeholder="Select timezone" />
