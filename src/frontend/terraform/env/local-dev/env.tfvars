@@ -1,0 +1,6 @@
+aws_region               = "us-west-2"
+environment              = "local-dev"
+service_underscore       = "frontend"
+service_hyphen           = "frontend"
+domain_name              = "awsedu.tw"
+subdomain_for_cloudfront = "local-dev-admin"
