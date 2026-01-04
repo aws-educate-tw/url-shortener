@@ -16,7 +16,7 @@ mkdir ./src/url_service/create_short_url
 # cd src/url_service/<function_name>
 cd ./src/url_service/create_short_url
 
-# initialize go module github.com/aws-educate-tw/url-shortener/src/url_service/<function_name>
+# initialize go module github.com/aws-educate-tw/url-shortener/src/<service>/<function_name>
 go mod init github.com/aws-educate-tw/url-shortener/src/url_service/create_short_url
 
 # add aws-lambda-go dependency
