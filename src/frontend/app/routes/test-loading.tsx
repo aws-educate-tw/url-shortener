@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 
-export async function loader() {
+export async function clientLoader() {
   // Simulate a 2-second delay
   await new Promise((resolve) => setTimeout(resolve, 2000));
   return null;
