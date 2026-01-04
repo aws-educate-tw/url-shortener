@@ -1,0 +1,269 @@
+# URL Shortener Frontend
+
+This is the frontend application for the URL Shortener project, built with **React Router v7**, **React 19**, and **Tailwind CSS**.
+
+## Tech Stack
+
+- **Library**: [React 19](https://react.dev/)
+- **Router**: [React Router v7](https://reactrouter.com/) (Framework Mode) - Incorporates Remix's data APIs and routing capabilities.
+- **UI Component Collection**: [shadcn/ui](https://ui.shadcn.com/)
+- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
+- **Server State Management**: [TanStack Query (React Query)](https://tanstack.com/query/latest)
+- **HTTP Client**: [Axios](https://axios-http.com/)
+- **Internationalization**: [i18next](https://www.i18next.com/) & [react-i18next](https://react.i18next.com/)
+- **Form Handling**: [React Hook Form](https://react-hook-form.com/) + [Zod](https://zod.dev/)
+- **Build Tool**: [Vite](https://vitejs.dev/)
+
+## Project Structure
+
+The project follows a standard React Router v7 structure with a feature-based organization in `app/`.
+
+```plaintext
+src/frontend/
+├── app/
+│   ├── core/               # Core application logic
+│   │   ├── auth/           # Authentication logic (session, cookies)
+│   │   ├── config/         # Environment configuration (client & server)
+│   │   ├── errors/         # Error handling utilities
+│   │   └── http/           # HTTP client setup (Axios)
+│   ├── features/           # Feature-based modules (DDD pattern)
+│   │   └── [feature]/      # e.g., auth, short-url
+│   │       └── routes/     # Route modules for this feature
+│   ├── i18n/               # Internationalization configuration
+│   ├── lib/                # Utility functions (cn, etc.)
+│   ├── providers/          # Global providers (Theme, I18n, Query)
+│   ├── styles/             # Global styles (Tailwind directives)
+│   ├── entry.client.tsx    # Client-side entry point (Hydration)
+│   ├── entry.server.tsx    # Server-side entry point (SSR & Streaming)
+│   ├── root.tsx            # Root layout and application shell
+│   └── routes.ts           # Route configuration (Config-based routing)
+├── components.json         # shadcn/ui configuration
+├── package.json            # Dependencies and scripts
+├── tailwind.config.ts      # Tailwind CSS configuration
+├── tsconfig.json           # TypeScript configuration
+└── vite.config.ts          # Vite configuration
+```
+
+## Getting Started
+
+### Prerequisites
+
+- **Node.js >= 24.0.0**: This project requires a very recent Node.js version as specified in `package.json`.
+- **pnpm**: Package Manager.
+
+### Installation
+
+```bash
+cd src/frontend
+pnpm install
+```
+
+### Development (SPA)
+
+Start the development server:
+
+```bash
+pnpm dev
+```
+
+This runs the Vite development server. The application will be available at `http://localhost:3000` (vite.config.ts can be adjusted to change the port).
+
+### Build
+
+Build the application for production (SPA Mode):
+
+```bash
+pnpm build
+```
+
+This command generates static assets in the `build/client` directory.
+
+- `index.html`: The entry point for the SPA.
+- `assets/`: Compiled JavaScript and CSS files.
+
+### Preview Production Build
+
+To preview the built application locally, you can use a static file server like `serve`:
+
+```bash
+npx serve build/client
+```
+
+### Deployment (S3 + CloudFront)
+
+Since the application is configured as a SPA (`ssr: false`), you can deploy it to any static hosting service.
+
+**Steps to deploy to AWS S3 + CloudFront:**
+
+1. **Build the project**:
+
+    ```bash
+    pnpm build
+    ```
+
+2. **Upload to S3**:
+    Sync the contents of `build/client` to your S3 bucket.
+
+    ```bash
+    export ENVIRONMENT=local-dev # or prod, dev, etc.
+    aws s3 sync build/client s3://${ENVIRONMENT}-aws-educate-url-shortener-frontend --delete
+    ```
+
+3. **Create Invalidation**:
+    Create a CloudFront invalidation to refresh the cache.
+
+    ```bash
+    aws cloudfront create-invalidation --distribution-id YOUR_DISTRIBUTION_ID --paths "/*"
+    ```
+
+### Type Checking
+
+Run TypeScript type checking:
+
+```bash
+pnpm typecheck
+```
+
+## Configuration
+
+### Environment Variables
+
+Environment variables are handled in `app/core/config/`.
+
+- `env.client.ts`: Client-side environment variables (exposed via `import.meta.env`).
+- `env.server.ts`: Server-side environment variables.
+
+**API URL Configuration**:
+Create a `.env` file in `src/frontend/` to configure the API URL.
+
+**Local Development**:
+
+```env
+VITE_API_URL=https://local-dev-url-service-internal-api-tpet.aws-educate.tw/local-dev
+```
+
+**Production / Dev Environment**:
+The API URL follows the pattern: `https://api.tpet.aws-educate.tw/{environment}/`
+
+### Tailwind CSS & shadcn/ui
+
+- **Tailwind Config**: `tailwind.config.ts` includes the shadcn/ui theme extension.
+- **Global Styles**: `app/styles/globals.css` contains Tailwind directives and CSS variables for the theme.
+- **Components**: shadcn/ui components are installed into `app/components/ui` (configured in `components.json`).
+
+To add a new shadcn/ui component:
+
+```bash
+pnpm dlx shadcn@latest add [component-name]
+```
+
+### Internationalization (i18n)
+
+- Configured in `app/i18n/config.ts`.
+- Uses `i18next-http-backend` to load translations.
+- Translation files should be placed in `public/locales/{lang}/translation.json`.
+
+### Routing
+
+- **Config-based Routing**: Routes are explicitly defined in `app/routes.ts` using the `RouteConfig` API.
+- **Feature-based Organization**: Route components are co-located with their features in `app/features/[feature]/routes/`.
+- This project does **not** use file-system routing (like Remix or Next.js default), giving more control over the route structure and encouraging domain-driven design.
+
+## Key Dependencies
+
+- `react-router`: Core routing library.
+- `@tanstack/react-query`: Data fetching and caching.
+- `axios`: HTTP requests.
+- `lucide-react`: Icons.
+
+## Notes for Maintainers
+
+- **SPA Mode**: The project is configured as a Single Page Application (`ssr: false` in `react-router.config.ts`).
+- **Entry Points**:
+    - `entry.client.tsx`: The main entry point that hydrates the application in the browser.
+    - `entry.server.tsx`: **Not used** in SPA mode, but kept for potential future SSR re-enablement.
+- **Imports**: Use `react-router-dom` for DOM-specific components (`Link`, `Form`, `useSubmit`, etc.) and `react-router` for core hooks/types if needed.
+- **Aliases**: `@/*` is configured to point to `./app/*` for cleaner imports.
+
+## Loading Guideline v1.0
+
+### 1. Inline Loading (button / icon)
+
+- If API < 300ms -> Do not show loading
+- If API >= 300ms -> Show button spinner
+- Button must be disabled during loading
+- Loading must not cause layout shift
+
+### 2. Skeleton Loading
+
+- Used for page-level or list-level loading
+- Skeleton structure should mimic actual UI
+- Skeleton shimmer animation should not be too bright
+- Skeleton duration < 3s (otherwise provide hint text)
+
+### 3. Overlay Loading
+
+- Use only when page interaction is blocked
+- Do not overuse (avoid blocking flow)
+
+### 4. Long-task Loading
+
+- 3 seconds -> Show "Still working..."
+- 10 seconds -> Show "This is taking longer than expected" + retry button
+
+### 5. Prohibited Anti-patterns
+
+- Avoid full-page large spinners (unless blocking flow)
+- Avoid flickering loading indicators (do not show if < 300ms)
+- Avoid meaningless "loading..." text
+
+## Time Handling Guideline
+
+### 1. Core Principle
+
+- **Backend**: Always stores and returns time in **UTC+0**.
+- **Frontend**: Responsible for converting UTC to the **User's Selected Timezone** (or Local Timezone) for display.
+
+### 2. Libraries
+
+- Use `date-fns` for general date manipulation.
+- Use `date-fns-tz` for timezone conversions (`toZonedTime`, `fromZonedTime`).
+
+### 3. API Requests (Querying Data)
+
+When querying data by date range (e.g., Analytics), you must convert the user's selected local date range to UTC.
+
+**Example:**
+User selects `2023-12-01` in `Asia/Taipei` (UTC+8).
+
+- Start: `2023-12-01 00:00:00` (Taipei) -> `2023-11-30 16:00:00` (UTC)
+- End: `2023-12-01 23:59:59` (Taipei) -> `2023-12-01 15:59:59` (UTC)
+
+**Implementation:**
+
+```typescript
+import { format } from "date-fns";
+import { fromZonedTime } from "date-fns-tz";
+
+// 1. Format local date to string (ignoring local timezone offset)
+const fromStr = format(dateRange.from, "yyyy-MM-dd HH:mm:ss");
+
+// 2. Convert string to UTC Date, treating it as if it were in the target timezone
+const utcStart = fromZonedTime(fromStr, timezone).toISOString();
+```
+
+### 4. API Responses (Displaying Data)
+
+When displaying time-series data, convert the UTC timestamp from the API to the user's selected timezone.
+
+**Implementation:**
+
+```typescript
+import { format } from "date-fns";
+import { toZonedTime } from "date-fns-tz";
+
+// Convert UTC timestamp to target timezone Date object
+const zonedDate = toZonedTime(utcTimestamp, timezone);
+
+// Format for display
+const displayDate = format(zonedDate, "yyyy-MM-dd");
