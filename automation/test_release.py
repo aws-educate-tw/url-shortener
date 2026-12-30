@@ -60,6 +60,13 @@ class ReleaseTests(unittest.TestCase):
             release.publish()
         self.assertTrue(all(len(c.args) == 1 for c in self.api.call_args_list))
 
+    def test_unexpected_first_tag_requires_review(self):
+        release.git("tag", "v0.2.0")
+        self.api.side_effect = [{"sha": self.head}, []]
+        with self.assertRaisesRegex(ValueError, "Unpublished version"):
+            release.publish()
+        self.assertTrue(all(len(c.args) == 1 for c in self.api.call_args_list))
+
     def test_unverified_catalog_cannot_ship_in_a_later_release(self):
         release.git("tag", "v0.1.0")
         path = Path(release.CATALOG)

@@ -53,7 +53,13 @@ def publish():
     releases = github("/releases?per_page=100")
     published = {r["tag_name"] for r in releases if not r["draft"] and not r["prerelease"]}
     tags = [v for v in git("tag", "--sort=-version:refname", "--list", "v*").splitlines() if TAG.fullmatch(v)]
-    previous = next((v for v in tags if v in published), None)
+    pending = []
+    previous = None
+    for version in tags:
+        if version in published:
+            previous = version
+            break
+        pending.append(version)
     if published and not previous:
         raise ValueError("Published version missing from checkout")
     tag, notes = "v0.1.0", INITIAL
@@ -77,7 +83,6 @@ def publish():
         repo = os.environ["GITHUB_REPOSITORY"]
         notes = f"[Changes since {previous}](https://github.com/{repo}/compare/{previous}...{tag})"
 
-    pending = tags[:tags.index(previous)] if previous else tags
     if pending and pending != [tag]:
         raise ValueError("Unpublished version tag needs maintainer review")
     if tag not in tags:
