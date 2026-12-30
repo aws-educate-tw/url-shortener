@@ -32,6 +32,11 @@ with permission to post and edit its own messages.
    Keep the catalog out of general frontend syncs. Its cache lifetime must be short enough
    for the release probe. Serve `campaigns/index.html` over HTTPS.
 
+The [main branch ruleset](require-ci.json) records the required GitHub Actions check.
+Import it in repository rulesets after the first successful build, or use the GitHub API
+to create the ruleset in a new installation. Inspect existing rules before making changes.
+Require an up-to-date branch and the GitHub Actions source. Do not add a bypass.
+
 ## Release boundary
 
 Only a single validated addition to the existing campaign preset catalog from an enrolled
