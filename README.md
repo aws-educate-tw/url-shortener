@@ -7,6 +7,22 @@ S3 through Firehose for analytics. Storage, requests, data processing and transf
 charges even when there are no servers to provision. DNS, retained data and custom domains
 may have ongoing costs.
 
+## Campaign links
+
+Open `/campaigns/index.html` to create a tagged URL. Pick a preset or enter a source
+and medium, then give the campaign a name. Existing query parameters and fragments
+are preserved. An entered tag replaces any previous values for that tag. The preview
+runs in the browser without sending the destination to a server. Use **Copy link & open Links**
+and paste into **Create Link** to shorten it. Avoid signed URLs, where any change to the
+query string can invalidate the signature.
+
+Run `node --test src/frontend/tests/campaigns.test.mjs` for the link builder.
+For the initial standalone deployment, set `FRONTEND_BUCKET` and `FRONTEND_ORIGIN`
+(an HTTPS origin) privately and run `python3 scripts/publish_campaigns.py` with the AWS CLI
+configured. It reads five files from the checked-out commit, uses create-only uploads,
+and verifies the served bytes and media types. Publish the HTML last. A conflicting
+existing object stops the release. Keep `campaigns/` out of destructive dashboard syncs.
+
 ## Contributing
 
 Use Node 24 and pnpm 10.25.0 in `src/frontend`. Copy `.env.example` to `.env`, supply the public

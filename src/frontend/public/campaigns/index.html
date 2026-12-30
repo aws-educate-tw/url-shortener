@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Campaign link builder · URL Shortener</title>
+  <link rel="stylesheet" href="campaigns.css">
+  <script type="module" src="builder.mjs"></script>
+</head>
+<body>
+  <header><a href="/dashboard/links" class="brand">
+    <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+      <rect width="36" height="36" rx="10" fill="#153e38"/>
+      <path d="m16 10 1-1a7 7 0 1 1 10 10l-3 3m-4 4-1 1A7 7 0 1 1 9 17l3-3m1 9 10-10" stroke="#c4f26f" fill="none" stroke-linecap="round" stroke-width="3"/>
+    </svg>URL Shortener</a>
+    <nav><a href="/dashboard/links">Links</a><a href="/dashboard/analytics">Analytics</a></nav>
+  </header>
+  <main>
+    <div class="intro"><span class="eyebrow">CAMPAIGN TOOLS</span><h1>Build a campaign link</h1>
+      <p>Find out where clicks come from. Add UTM tags before you shorten a link.</p></div>
+    <div class="workspace">
+      <form id="campaign-form" autocomplete="off">
+        <label>Destination URL<input id="destination" type="url" required maxlength="2048" placeholder="https://example.org/events" spellcheck="false"></label>
+        <fieldset><legend>Start with a preset</legend><div id="presets"></div></fieldset>
+        <div class="two">
+          <label>Source<input id="source" placeholder="newsletter" maxlength="120" required></label>
+          <label>Medium<input id="medium" placeholder="email" maxlength="120" required></label>
+        </div>
+        <label>Campaign name<input id="campaign" placeholder="spring_launch" maxlength="120" required></label>
+        <details><summary>Optional tags</summary><div class="two">
+          <label>Term<input id="term" maxlength="120" placeholder="keyword"></label>
+          <label>Content<input id="content" maxlength="120" placeholder="hero_banner"></label>
+        </div></details>
+        <button class="primary" type="submit" disabled>Copy link &amp; open Links <span aria-hidden="true">↗</span></button>
+      </form>
+      <aside>
+        <div class="preview"><div class="eyebrow">LINK PREVIEW</div>
+          <output id="result">Your tagged link will appear here.</output>
+          <div id="tags"></div>
+          <div class="copy"><button type="button" id="copy" disabled>Copy URL</button><span id="size"></span></div>
+        </div>
+        <p role="status" id="status"></p>
+        <p class="hint">To shorten your link, copy it and paste it into <strong>Create Link</strong> in the dashboard. Signing in is only required for link management.</p>
+        <p class="hint">This preview stays in your browser. Campaign tags are visible to anyone with the link.</p>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>
