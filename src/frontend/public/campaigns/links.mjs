@@ -5,7 +5,7 @@ export function trackingLink(raw, values) {
   }
   for (const key of ["source", "medium", "campaign", "term", "content"]) {
     const value = values[key]?.trim();
-    if (value) url.searchParams.set("utm_" + key, value);
+    if (value) url.searchParams.append("utm_" + key, value);
   }
   return url.href;
 }
