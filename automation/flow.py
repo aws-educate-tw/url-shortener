@@ -7,17 +7,18 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 from urllib.request import Request, urlopen
 
 from rules import CATALOG, addition
 
 ROOT = "https://api.github.com/repos/" + os.getenv("GITHUB_REPOSITORY", "")
 EVENT = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text()) if "GITHUB_EVENT_PATH" in os.environ else {}
-PR = EVENT.get("pull_request", {})
+RUN = EVENT.get("workflow_run", {})
+LINKS = RUN.get("pull_requests", [])
+PR = LINKS[0] if len(LINKS) == 1 else {}
 HEAD = PR.get("head", {}).get("sha")
 BASE = PR.get("base", {}).get("sha")
-NUMBER = EVENT.get("number")
+NUMBER = PR.get("number")
 PULL = f"/pulls/{NUMBER}"
 
 
@@ -47,10 +48,12 @@ def invoke(action, **args):
         return json.loads(dst.read_text())
 
 
-def current():
+def current(*, skip_outdated=False):
     pr = github(PULL)
     if (pr["state"] != "open" or pr["head"]["sha"] != HEAD or pr["base"]["sha"] != BASE
             or pr["base"]["ref"] != "main" or pr["draft"]):
+        if skip_outdated:
+            return None
         raise ValueError("Stale or draft pull request")
     return pr
 
@@ -80,7 +83,11 @@ def existing_review():
 
 
 def inspect():
-    pr = current()
+    if not NUMBER or HEAD != RUN["head_sha"] or BASE != os.environ["GITHUB_SHA"]:
+        return
+    pr = current(skip_outdated=True)
+    if not pr:
+        return
     files = github(PULL + "/files?per_page=100")
     result = existing_review()
     if result is None:
@@ -98,6 +105,9 @@ def inspect():
         current()
         github(PULL + "/reviews", {"commit_id": HEAD, "event": "COMMENT", "comments": comments,
               "body": f"<!-- verified-review:{HEAD}:{BASE}:{result} -->\n**Independent review** · `{HEAD[:8]}`\n\n{label}\n\nAdvisory only."})
+    if RUN["conclusion"] != "success":
+        invoke("status", state="stopped")
+        return
     allowed = result == "clear" and eligible(pr, files) and addition(contents(BASE), contents(HEAD))
     current()
     invoke("status", state="checking" if allowed else result)
@@ -106,26 +116,23 @@ def inspect():
             print("eligible=yes", file=out)
 
 
-def wait_for_build():
-    for _ in range(85):
-        runs = github(f"/actions/workflows/ci.yml/runs?event=pull_request&head_sha={HEAD}")["workflow_runs"]
-        if runs and runs[0]["status"] == "completed":
-            run = runs[0]
-            if run["conclusion"] != "success" or run["head_sha"] != HEAD or not any(
-                p["number"] == NUMBER and p["head"]["sha"] == HEAD and p["base"]["sha"] == BASE
-                for p in run["pull_requests"]
-            ):
-                raise RuntimeError("Build failed or base changed")
-            jobs = github(f"/actions/runs/{run['id']}/jobs")["jobs"]
-            if not any(j["name"] == "Lint, test and build" and j["conclusion"] == "success" for j in jobs):
-                raise RuntimeError("Missing required job")
-            return
-        time.sleep(10)
-    raise RuntimeError("Build not completed")
+def check_build():
+    runs = github(f"/actions/workflows/ci.yml/runs?event=pull_request&head_sha={HEAD}")["workflow_runs"]
+    if not runs or runs[0]["id"] != RUN["id"] or runs[0]["status"] != "completed":
+        raise RuntimeError("Build superseded or incomplete")
+    run = runs[0]
+    if run["conclusion"] != "success" or run["head_sha"] != HEAD or not any(
+        p["number"] == NUMBER and p["head"]["sha"] == HEAD and p["base"]["sha"] == BASE
+        for p in run["pull_requests"]
+    ):
+        raise RuntimeError("Build failed or base changed")
+    jobs = github(f"/actions/runs/{run['id']}/jobs")["jobs"]
+    if not any(j["name"] == "Lint, test and build" and j["conclusion"] == "success" for j in jobs):
+        raise RuntimeError("Missing required job")
 
 
 def ship():
-    wait_for_build()
+    check_build()
     pr = current()
     files = github(PULL + "/files?per_page=100")
     reviews = github(PULL + "/reviews?per_page=100")

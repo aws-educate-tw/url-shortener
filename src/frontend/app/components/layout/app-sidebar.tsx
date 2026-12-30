@@ -1,4 +1,4 @@
-import { Home, BarChart2 } from "lucide-react";
+import { Home, BarChart2, Link2 } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -55,6 +55,14 @@ export function AppSidebar() {
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild tooltip="Campaigns">
+                  <a href="/campaigns/index.html">
+                    <Link2 />
+                    <span>Campaigns</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

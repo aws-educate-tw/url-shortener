@@ -1,17 +1,22 @@
 name: Independent review
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: [Build and test]
+    types: [completed]
 
 permissions: {}
 concurrency:
-  group: review-${{ github.event.number }}
+  group: review-${{ github.event.workflow_run.head_sha }}
   cancel-in-progress: false
 
 jobs:
   review:
-    if: ${{ !github.event.pull_request.draft && github.repository == 'aws-educate-tw/url-shortener' }}
+    if: >-
+      github.repository == 'aws-educate-tw/url-shortener' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.pull_requests[0].number &&
+      github.event.workflow_run.pull_requests[0].base.sha == github.sha
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
     permissions:
@@ -23,7 +28,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: automation
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -43,7 +48,7 @@ jobs:
     needs: review
     if: needs.review.outputs.eligible == 'yes'
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 18
+    timeout-minutes: 6
     permissions:
       contents: write
       actions: read
@@ -53,7 +58,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: automation
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
