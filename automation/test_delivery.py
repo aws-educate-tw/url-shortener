@@ -78,9 +78,10 @@ class Tests(unittest.TestCase):
     def test_disallow_other_files_authors_and_forks(self):
         files = [dict(filename=CATALOG, status="modified", changes=3)]
         pr = dict(user={"id": 1}, head={"ref": "feature/1-campaign-popup", "repo": {"id": 1}},
-                  base={"repo": {"id": 1}}, changed_files=1)
-        with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}):
+                  base={"repo": {"id": 1}}, changed_files=1, commits=1)
+        with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}), patch.object(flow, "original_commit", return_value=True):
             self.assertTrue(flow.eligible(pr, files))
+            self.assertFalse(flow.eligible(dict(pr, commits=2), files))
             self.assertFalse(flow.eligible(dict(pr, changed_files=2), files))
             self.assertFalse(flow.eligible(dict(pr, user={"id": 2}), files))
             self.assertFalse(flow.eligible(pr, [dict(files[0], filename=".github/workflows/ci.yml")]))
@@ -111,20 +112,103 @@ class Tests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 flow.check_build()
 
-    def test_review_skips_an_unlinked_or_outdated_run(self):
-        with patch.dict(flow.os.environ, {"GITHUB_SHA": "main"}), patch.object(flow, "github") as github:
+    def test_repaired_or_rewritten_commit_is_never_eligible(self):
+        commit = dict(parents=[dict(sha="base")], author=dict(id=1), committer=dict(id=1))
+        with patch.multiple(flow, BASE="base", HEAD="head"), patch.object(flow, "github") as github:
+            github.side_effect = [commit, [dict(event="reviewed")]]
+            self.assertTrue(flow.original_commit(1))
+            for field, value in [("committer", dict(id=2)), ("author", None), ("parents", [dict(sha="old")])]:
+                github.side_effect = [dict(commit, **{field: value})]
+                self.assertFalse(flow.original_commit(1))
+            for events in [[dict(event="head_ref_force_pushed")], [dict(event="head_ref_restored")], [{}] * 100]:
+                github.side_effect = [commit, events]
+                self.assertFalse(flow.original_commit(1))
+
+    def test_only_the_current_head_gets_a_stale_base_notification(self):
+        with patch.dict(flow.os.environ, {"GITHUB_SHA": "main"}), patch.object(flow, "github") as github, \
+                patch.object(flow, "invoke") as invoke:
             with patch.object(flow, "NUMBER", None):
                 flow.inspect()
-            with patch.multiple(flow, NUMBER=2, BASE="old", HEAD="new", RUN={"head_sha": "new"}):
-                flow.inspect()
             github.assert_not_called()
+            with patch.multiple(flow, NUMBER=2, BASE="old", HEAD="new", RUN={"head_sha": "new"}):
+                github.return_value = dict(state="open", draft=False, head={"sha": "later"})
+                flow.inspect()
+                invoke.assert_not_called()
+                github.return_value["head"]["sha"] = "new"
+                flow.inspect()
+                invoke.assert_called_once_with("status", state="stopped")
+
+    def test_failed_build_never_pays_for_review(self):
+        with patch.multiple(flow, NUMBER=2, HEAD="head", BASE="main",
+                            RUN={"head_sha": "head", "conclusion": "failure"}), \
+                patch.dict(flow.os.environ, {"GITHUB_SHA": "main"}), \
+                patch.object(flow, "current", return_value={"changed_files": 1}), \
+                patch.object(flow, "github", return_value=[{"filename": CATALOG, "patch": "+row"}]), \
+                patch.object(flow, "existing_review", return_value=None), \
+                patch.object(flow, "invoke", return_value={"comments": []}) as invoke:
+            flow.inspect()
+            invoke.assert_called_once_with("status", state="stopped")
+
+    def test_repaired_pr_is_reviewed_again_without_a_release(self):
+        pr = dict(user={"id": 1}, commits=2, changed_files=1)
+        files = [dict(filename=CATALOG, changes=2, patch="@@ -1 +1 @@\n-old\n+new")]
+        with patch.multiple(flow, NUMBER=2, HEAD="fixed", BASE="main", PULL="/pulls/2",
+                            RUN={"head_sha": "fixed", "conclusion": "success"}), \
+                patch.dict(flow.os.environ, {"GITHUB_SHA": "main", "PUBLISHER_ID": "1"}), \
+                patch.object(flow, "current", return_value=pr), patch.object(flow, "check_build"), \
+                patch.object(flow, "github") as github, patch.object(flow, "invoke") as invoke:
+            previous = dict(user=dict(login="github-actions[bot]"), commit_id="old",
+                            state="COMMENTED", body="<!-- verified-review:old:main:clear -->")
+            github.side_effect = [files, [previous], {}]
+            invoke.return_value = {"comments": []}
+            flow.inspect()
+            self.assertEqual([c.args[0] for c in invoke.call_args_list], ["review", "status"])
+            invoke.assert_called_with("status", state="clear")
+            self.assertEqual(github.call_args.args[1]["commit_id"], "fixed")
+            github.side_effect = [files, []]
+            with self.assertRaisesRegex(ValueError, "human review"):
+                flow.ship()
+
+    def test_truncated_diff_never_calls_the_model(self):
+        files = [dict(filename=CATALOG, changes=3, patch="@@ -1 +1 @@\n-old\n+new")]
+        with patch.multiple(flow, NUMBER=2, HEAD="head", BASE="main",
+                            RUN={"head_sha": "head", "conclusion": "success"}), \
+                patch.dict(flow.os.environ, {"GITHUB_SHA": "main"}), \
+                patch.object(flow, "current", return_value={"changed_files": 1}), \
+                patch.object(flow, "check_build"), patch.object(flow, "github", side_effect=[files, [], {}]), \
+                patch.object(flow, "invoke") as invoke:
+            flow.inspect()
+            invoke.assert_called_once_with("status", state="partial")
+
+    def test_release_updates_the_same_thread_once_after_live_check(self):
+        with patch.dict(sys.modules, {"boto3": Mock(), "botocore": Mock(), "botocore.config": Mock()}):
+            import service
+        store = Mock()
+        last = dict(state="live", ts="1.1", sha="d" * 40)
+        store.get_parameter.return_value = {"Parameter": {"Value": json.dumps(last)}}
+        store.get_secret_value.return_value = {"SecretString": json.dumps({"SLACK_BOT_TOKEN": "unused"})}
+        settings = dict(PREFIX="status", SLACK_SECRET="test", TEAM="team", BOT="bot",
+                        REPOSITORY="example/repo", CHANNEL="test", THREAD="1.0")
+        with patch.dict(service.ENV, settings), patch.object(service.boto3, "client", return_value=store), \
+                patch.object(service, "slack", side_effect=[dict(team_id="team", user_id="bot"), dict(ts="1.1")]) as slack:
+            event = dict(action="status", state="released", version="v0.2.0", number=2, sha=last["sha"])
+            with self.assertRaises(ValueError):
+                service.handler(dict(event, version="invalid"), None)
+            service.handler(event, None)
+            self.assertEqual(slack.call_args.args[0], "chat.update")
+            self.assertEqual(slack.call_args.kwargs["ts"], "1.1")
+            self.assertIn("/releases/tag/v0.2.0", slack.call_args.kwargs["text"])
+            store.get_parameter.return_value["Parameter"]["Value"] = store.put_parameter.call_args.kwargs["Value"]
+            service.handler(event, None)
+            service.notify("stopped", 2, last["sha"])
+            self.assertEqual(slack.call_count, 2)
 
     def test_an_empty_response_is_not_a_clean_review(self):
-        files = [dict(filename=CATALOG, patch="@@ -1 +1 @@\n-old\n+new")]
+        files = [dict(filename=CATALOG, changes=2, patch="@@ -1 +1 @@\n-old\n+new")]
         pr = dict(state="open", draft=False, head={"sha": "head"}, changed_files=1)
-        with patch.multiple(flow, NUMBER=2, HEAD="head", BASE="base", RUN={"head_sha": "head"}), \
+        with patch.multiple(flow, NUMBER=2, HEAD="head", BASE="base", RUN={"head_sha": "head", "conclusion": "success"}), \
                 patch.dict(flow.os.environ, {"GITHUB_SHA": "base"}), patch.object(flow, "current", return_value=pr), \
-                patch.object(flow, "existing_review", return_value=None), \
+                patch.object(flow, "existing_review", return_value=None), patch.object(flow, "check_build"), \
                 patch.object(flow, "github", return_value=files) as github, \
                 patch.object(flow, "invoke", return_value={}):
             with self.assertRaises(KeyError):
@@ -135,8 +219,9 @@ class Tests(unittest.TestCase):
         files = [dict(filename=CATALOG, status="modified", changes=3)]
         pr = dict(user={"id": 1}, head={"ref": "feature/1-campaign-popup", "repo": {"id": 1}},
                   base={"repo": {"id": 1}}, changed_files=1, body=PR_BODY, mergeable_state="clean", labels=[],
-                  requested_reviewers=[], requested_teams=[])
-        with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}), \
+                  requested_reviewers=[], requested_teams=[], commits=1)
+        with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1", "GITHUB_SHA": "old"}), \
+                patch.object(flow, "original_commit", return_value=True), \
                 patch.multiple(flow, BASE="old", HEAD="new", PULL="/pulls/2"), \
                 patch.object(flow, "current", return_value=pr), patch.object(flow, "check_build"), \
                 patch.object(flow, "existing_review", return_value="clear"), \

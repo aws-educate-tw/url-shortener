@@ -2,6 +2,9 @@
 
 The build runs untrusted contributors' code with a read-only checkout and no deployment
 identity. After CI finishes, a workflow_run handler checks out only the matching main commit.
+A failed build pauses delivery without calling Bedrock. The handler checks the latest
+successful CI job and both revisions before reviewing up to 10 files, 400 changes
+and 32,000 serialized patch characters. A missing or truncated patch needs a human.
 It submits bounded public changes to Bedrock as text, verifies candidate comments in
 a second call, and posts a comment review against that exact head. The model has no
 tools. It cannot approve, push, publish, select a Slack channel or invoke AWS operations.
@@ -37,6 +40,27 @@ Import it in repository rulesets after the first successful build, or use the Gi
 to create the ruleset in a new installation. Inspect existing rules before making changes.
 Require an up-to-date branch and the GitHub Actions source. Do not add a bypass.
 
+## Optional review and repair
+
+The [shared workflows](https://github.com/aws-educate-tw/.github/tree/771dec3d01e2fe34f7b7b3544e08e44810f81259/review)
+are pinned separately from delivery. Both are disabled by default. Keep the same
+reviewed SHA in each caller and in the advisory role trust. Review pin changes as code.
+
+- `review-pilot.yml` is an additional maintainer-dispatched review. Give it a dedicated
+  inference-only `PILOT_REVIEW_ROLE`, an approved `REVIEW_PILOT_LIMIT` of 1 to 10 requests
+  over the lifetime of the pilot, and `REVIEW_PILOT_ENABLED=true`. It has no release vote.
+  The existing independent review remains the release check.
+- `steward.yml` needs `STEWARD_APP_CLIENT_ID` for a dedicated private App. Verify the
+  federation policy, main protection and the absence of bypass rights before setting
+  `PR_STEWARD_ENABLED=true`. Treat the client ID and the publisher ID as private settings.
+  A failed final formatting check allows one conditional whitespace fix on the
+  original branch. The App push starts fresh CI and review. Any other failure,
+  conflicting feedback or a changed base needs a maintainer. Check the PR checks
+  and current head linked in the delivery thread. The Steward never merges.
+
+To pause either trial, unset its enable variable and cancel active runs. Keep both
+off during initial installation. Neither requires an always-on worker or schedule.
+
 ## Release boundary
 
 Only a single validated addition to the existing campaign preset catalog from an enrolled
@@ -44,8 +68,12 @@ author on a same-repository feature branch can ship unattended. CI must succeed 
 same revision, the independent review must be clear, the base must be unchanged and
 GitHub must report a clean merge. The build checks the PR template and the open issue
 against the branch number. The ship job checks the current PR and issue again before merging.
-A label, manual reviewer request, change request,
-draft, fork or any extra file prevents automated release. Keep branch protection in place.
+A label, manual reviewer request, change request, draft, fork or any extra file
+prevents automated release. Require one commit from the enrolled author and committer
+directly on the tested base. Any additional commit, including a Steward repair,
+or a rewritten or restored branch needs a human. Keep branch protection in place.
+For an approved repair, close the held PR without merging and obtain a fresh proposal
+from current main under a new issue. A manual merge does not publish the catalog.
 A commit-pinned squash merge runs before publication. The service compares the old catalog
 and uses S3 conditional writes, verifies the public response, and attempts to restore the
 prior content on failure. A rollback leaves Git history intact. Reconcile main with the
@@ -63,6 +91,11 @@ must pass. An automated preset merge follows a separate path because merges made
 the workflow token do not trigger another push build. It passes its verified merge
 commit to the same release job only after the tested tree matches and live checks pass.
 The job has repository contents access only. It has no deployment credentials.
+Deploy the delivery handler through the reviewed Terraform plan before enabling
+the new report job. That job updates the original notification with the verified
+release link or flags pending publication. A successful live check alone never
+confirms a release. On a failed release, retry publication for the verified commit
+without uploading the catalog again.
 
 Use a scoped Conventional Commit for the squash title. The highest change since the
 last release wins. A breaking `!` or `BREAKING CHANGE` footer increments major, `feat`

@@ -1,0 +1,25 @@
+name: PR Steward
+on:
+  workflow_run:
+    workflows: [Build and test]
+    types: [completed]
+permissions: {}
+jobs:
+  repair:
+    if: >-
+      vars.PR_STEWARD_ENABLED == 'true' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    permissions:
+      actions: read
+      contents: read
+      issues: read
+      pull-requests: read
+      id-token: write
+    uses: aws-educate-tw/.github/.github/workflows/steward.yml@771dec3d01e2fe34f7b7b3544e08e44810f81259
+    with:
+      data_file: src/frontend/public/campaigns/presets.json
+    secrets:
+      publisher_id: ${{ secrets.PUBLISHER_ID }}
+      app_client_id: ${{ secrets.STEWARD_APP_CLIENT_ID }}

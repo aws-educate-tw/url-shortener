@@ -42,14 +42,14 @@ class ReleaseTests(unittest.TestCase):
         ref = {"object": {"sha": self.head}}
         result = {"tag_name": "v0.1.0", "draft": False, "prerelease": False, "html_url": "example"}
         self.api.side_effect = [{"sha": self.head}, [], {}, ref, result, ref]
-        release.publish()
+        self.assertEqual(release.publish(), "v0.1.0")
         self.assertEqual(self.api.call_args_list[2].args[1], {"ref": "refs/tags/v0.1.0", "sha": self.head})
         self.assertEqual(self.api.call_args_list[4].args[1]["target_commitish"], self.head)
         release.git("tag", "v0.1.0")
         self.api.side_effect = [{"sha": self.head}, [], ref, result, ref]
         release.publish()
         self.api.side_effect = [{"sha": self.head}, [result]]
-        release.publish()
+        self.assertEqual(release.publish(), "v0.1.0")
 
     def test_superseded_run_and_tag_conflict(self):
         self.api.side_effect = [{"sha": "newer"}]

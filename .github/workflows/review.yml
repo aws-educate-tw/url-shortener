@@ -17,11 +17,13 @@ jobs:
       github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
       github.event.workflow_run.pull_requests[0].number &&
-      github.event.workflow_run.pull_requests[0].base.sha == github.sha
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
     permissions:
       contents: read
+      actions: read
+      issues: read
       pull-requests: write
       id-token: write
     outputs:
@@ -81,6 +83,8 @@ jobs:
   release:
     name: Publish GitHub Release
     needs: ship
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     if: >-
       !cancelled() && github.repository == 'aws-educate-tw/url-shortener' &&
       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
@@ -102,7 +106,34 @@ jobs:
           persist-credentials: false
           sparse-checkout: automation
       - name: Version the verified main commit
+        id: version
         env:
           GH_TOKEN: ${{ github.token }}
           VERIFIED_PRESET: ${{ needs.ship.outputs.commit }}
         run: python3 automation/release.py
+
+  report:
+    name: Report release in the delivery thread
+    needs: [ship, release]
+    if: ${{ !cancelled() && needs.ship.result == 'success' && needs.ship.outputs.commit != '' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: automation
+          persist-credentials: false
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ secrets.DELIVERY_REGION }}
+          role-to-assume: ${{ secrets.REVIEW_ROLE }}
+          mask-aws-account-id: true
+          retry-max-attempts: 2
+      - env:
+          RELEASE_VERSION: ${{ needs.release.result == 'success' && needs.release.outputs.version || '' }}
+          DELIVERY_FUNCTION: ${{ secrets.REVIEW_FUNCTION }}
+        run: python3 automation/flow.py report

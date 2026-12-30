@@ -14,12 +14,14 @@ from rules import addition, catalog
 ENV = os.environ
 KEY = "campaigns/presets.json"
 STATES = {
-    "clear": "Review complete · human decision required",
-    "findings": "Verified findings · see inline comments",
+    "clear": "Review complete · maintainer decision required before merge",
+    "findings": "Verified findings · review inline feedback and push a correction",
     "partial": "Partial coverage · needs manual review",
     "checking": "Review complete · waiting for the exact build",
-    "stopped": "Delivery stopped · check the workflow",
+    "stopped": "Delivery paused · check CI and the current base before continuing",
     "live": "Merged · deployed · production checks passed",
+    "released": "Production verified · source released",
+    "release_pending": "Production verified · check the Release job before retrying publication",
     "rolled_back": "Production check failed · previous catalog restored",
     "unhealthy": "Health check failed · check the release",
     "healthy": "Production health restored",
@@ -56,14 +58,20 @@ def slack(method, token, **params):
     return data
 
 
-def notify(state, number=0, sha=""):
+def notify(state, number=0, sha="", version=""):
     ssm = boto3.client("ssm")
     key = ENV["PREFIX"] + "/" + str(number)
     try:
         last = json.loads(ssm.get_parameter(Name=key)["Parameter"]["Value"])
     except ssm.exceptions.ParameterNotFound:
         last = {}
-    if last.get("sha") == sha and (last.get("state") == state or last.get("state") in ("live", "rolled_back") and number):
+    previous = last.get("state") if last.get("sha") == sha else None
+    if previous == state or number and previous in ("rolled_back", "released"):
+        return
+    if state in ("released", "release_pending"):
+        if previous not in ("live", "release_pending"):
+            raise ValueError("No matching live verification")
+    elif previous in ("live", "release_pending"):
         return
     if state == "healthy" and not last:
         return
@@ -75,6 +83,10 @@ def notify(state, number=0, sha=""):
     url = "https://github.com/" + ENV["REPOSITORY"]
     title = f"<{url}/pull/{number}|PR #{number}>   ·   `{sha[:8]}`" if number else "Production monitor"
     text = f"*URL Shortener*    {title}\n{STATES[state]}"
+    if state == "released":
+        text += f"   <{url}/releases/tag/{version}|{version}>"
+    elif state == "stopped":
+        text += f"   <{url}/pull/{number}/checks|Open checks>"
     post = dict(channel=ENV["CHANNEL"], text=text, unfurl_links=False, unfurl_media=False)
     if last.get("ts") and number:
         response = slack("chat.update", token, ts=last["ts"], **post)
@@ -133,7 +145,12 @@ def handler(event, context):
         return {"comments": review(event["files"], event["policy"], ask)}
     if action == "publish":
         return {"healthy": publish(event)}
-    if action == "status" and event["state"] in {"checking", "findings", "partial", "clear", "stopped"}:
-        notify(event["state"], event["number"], event["sha"])
+    if action == "status" and event["state"] in {
+        "checking", "findings", "partial", "clear", "stopped", "released", "release_pending"
+    }:
+        version = event.get("version", "")
+        if event["state"] == "released" and not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+            raise ValueError("Invalid release version")
+        notify(event["state"], event["number"], event["sha"], version)
         return {}
     raise ValueError("Unknown operation")

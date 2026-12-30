@@ -1,0 +1,28 @@
+name: Optional advisory review
+run-name: Review PR ${{ inputs.number }}
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Pull request number
+        type: number
+        required: true
+      head:
+        description: Full SHA that passed CI
+        type: string
+        required: true
+permissions: {}
+jobs:
+  review:
+    if: vars.REVIEW_PILOT_ENABLED == 'true' && github.ref == 'refs/heads/main'
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      id-token: write
+    uses: aws-educate-tw/.github/.github/workflows/review.yml@771dec3d01e2fe34f7b7b3544e08e44810f81259
+    with:
+      number: ${{ inputs.number }}
+      head: ${{ inputs.head }}
+    secrets:
+      review_role: ${{ secrets.PILOT_REVIEW_ROLE }}
