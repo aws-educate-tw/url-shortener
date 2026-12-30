@@ -12,7 +12,7 @@ concurrency:
 jobs:
   review:
     if: ${{ !github.event.pull_request.draft && github.repository == 'aws-educate-tw/url-shortener' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
     permissions:
       contents: read
@@ -42,7 +42,7 @@ jobs:
   ship:
     needs: review
     if: needs.review.outputs.eligible == 'yes'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 18
     permissions:
       contents: write
