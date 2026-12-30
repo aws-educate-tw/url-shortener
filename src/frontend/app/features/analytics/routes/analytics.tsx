@@ -1,3 +1,4 @@
+import { env } from "@/core/config/env";
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useSearchParams } from "react-router";
 import { format, startOfDay, endOfDay, subDays, subHours } from "date-fns";
@@ -47,7 +48,7 @@ const STORAGE_KEY = "analytics-dashboard-config";
 export default function AnalyticsRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
   const shortCodeFilter = searchParams.get("short_code");
-  const domainFilter = searchParams.get("domain") || "local-dev.awsedu.tw";
+  const domainFilter = searchParams.get("domain") || env.VITE_SHORT_DOMAIN;
 
   const fromParam = searchParams.get("from");
   const toParam = searchParams.get("to");

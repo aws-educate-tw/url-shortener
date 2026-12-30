@@ -18,7 +18,7 @@ func Load() Config {
 
 	domainName := os.Getenv("DOMAIN_NAME")
 	if domainName == "" {
-		domainName = "aws-educate.tw" // Default fallback
+		log.Fatal("DOMAIN_NAME is required")
 	}
 
 	return Config{

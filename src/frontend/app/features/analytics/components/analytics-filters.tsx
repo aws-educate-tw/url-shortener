@@ -1,3 +1,4 @@
+import { env } from "@/core/config/env";
 import { useState, useEffect } from "react";
 import { Filter, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -50,10 +51,10 @@ export function AnalyticsFilters({
   };
 
   const handleClear = () => {
-    setLocalDomain("local-dev.awsedu.tw"); // Reset to default
+    setLocalDomain(env.VITE_SHORT_DOMAIN); // Reset to default
     setLocalShortCode(undefined);
     onFilterChange({
-      domain: "local-dev.awsedu.tw",
+      domain: env.VITE_SHORT_DOMAIN,
       shortCode: undefined,
     });
     setOpen(false);
@@ -99,10 +100,7 @@ export function AnalyticsFilters({
                   <SelectValue placeholder="Select domain" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="local-dev.awsedu.tw">
-                    local-dev.awsedu.tw
-                  </SelectItem>
-                  <SelectItem value="aws-educate.tw">aws-educate.tw</SelectItem>
+                  <SelectItem value={env.VITE_SHORT_DOMAIN}>{env.VITE_SHORT_DOMAIN}</SelectItem>
                 </SelectContent>
               </Select>
             </div>

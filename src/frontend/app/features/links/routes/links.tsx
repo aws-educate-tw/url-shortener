@@ -1,3 +1,4 @@
+import { env } from "@/core/config/env";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -92,10 +93,7 @@ const editLinkSchema = z.object({
 type CreateLinkFormValues = z.infer<typeof createLinkSchema>;
 type EditLinkFormValues = z.infer<typeof editLinkSchema>;
 
-const DOMAINS = [
-  { value: "awsedu.tw", label: "awsedu.tw" },
-  { value: "local-dev.awsedu.tw", label: "local-dev.awsedu.tw" },
-];
+const DOMAINS = [{ value: env.VITE_SHORT_DOMAIN, label: env.VITE_SHORT_DOMAIN }];
 
 export default function LinksRoute() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -104,7 +102,7 @@ export default function LinksRoute() {
   const [editingLink, setEditingLink] = useState<ShortUrl | null>(null);
   const [deletingLink, setDeletingLink] = useState<ShortUrl | null>(null);
   const [selectedDomain, setSelectedDomain] = useState<string>(
-    "local-dev.awsedu.tw"
+    env.VITE_SHORT_DOMAIN
   );
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -233,7 +231,7 @@ export default function LinksRoute() {
     resolver: zodResolver(createLinkSchema),
     defaultValues: {
       long_url: "",
-      domain_name: "local-dev.awsedu.tw",
+      domain_name: env.VITE_SHORT_DOMAIN,
       short_code: "",
       note: "",
     },

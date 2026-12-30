@@ -1,0 +1,4 @@
+[
+  {"name": "Newsletter", "source": "newsletter", "medium": "email"},
+  {"name": "Printed poster", "source": "poster", "medium": "qr"}
+]

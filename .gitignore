@@ -77,3 +77,15 @@ go.work.sum
 # Editor/IDE
 # .idea/
 # .vscode/
+
+# Private deployment inputs and local build artifacts
+*.tfbackend
+*.tfvars
+*.tfplan
+*.plan
+.env.*
+!.env.example
+__pycache__/
+*.pyc
+node_modules/
+.local/

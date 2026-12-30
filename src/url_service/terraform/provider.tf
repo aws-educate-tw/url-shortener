@@ -2,7 +2,7 @@ provider "aws" {
   region = var.aws_region
   default_tags {
     tags = {
-      "Terraform"   = "true",
+      "ManagedBy"   = "terraform",
       "Environment" = var.environment,
       "Project"     = "URL Shortener"
       "Repository"  = "aws-educate-tw/url-shortener"
