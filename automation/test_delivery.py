@@ -77,23 +77,33 @@ class Tests(unittest.TestCase):
         run = {"id": 1, "status": "completed", "head_sha": "head",
                "conclusion": "success", "pull_requests": [pull]}
         jobs = {"jobs": [{"name": "Lint, test and build", "conclusion": "success"}]}
-        with patch.multiple(flow, NUMBER=2, BASE="base", HEAD="head"), patch.object(flow, "github") as github:
+        with patch.multiple(flow, NUMBER=2, BASE="base", HEAD="head", RUN={"id": 1}), patch.object(flow, "github") as github:
             github.side_effect = [{"workflow_runs": [run]}, jobs]
-            flow.wait_for_build()
+            flow.check_build()
             self.assertIn("head_sha=head", github.call_args_list[0].args[0])
-            for bad in [dict(run, conclusion="failure"), dict(run, pull_requests=[]),
+            for bad in [dict(run, id=2), dict(run, status="pending"), dict(run, conclusion="failure"), dict(run, pull_requests=[]),
                         dict(run, head_sha="other"), dict(run, pull_requests=[dict(pull, head={"sha": "old"})]),
                         dict(run, pull_requests=[dict(pull, base={"sha": "other"})])]:
                 github.side_effect = [{"workflow_runs": [bad]}]
                 with self.assertRaises(RuntimeError):
-                    flow.wait_for_build()
+                    flow.check_build()
             github.side_effect = [{"workflow_runs": [run]}, {"jobs": []}]
             with self.assertRaises(RuntimeError):
-                flow.wait_for_build()
+                flow.check_build()
+
+    def test_review_skips_an_unlinked_or_outdated_run(self):
+        with patch.dict(flow.os.environ, {"GITHUB_SHA": "main"}), patch.object(flow, "github") as github:
+            with patch.object(flow, "NUMBER", None):
+                flow.inspect()
+            with patch.multiple(flow, NUMBER=2, BASE="old", HEAD="new", RUN={"head_sha": "new"}):
+                flow.inspect()
+            github.assert_not_called()
 
     def test_an_empty_response_is_not_a_clean_review(self):
         files = [dict(filename=CATALOG, patch="@@ -1 +1 @@\n-old\n+new")]
-        with patch.object(flow, "current", return_value={"changed_files": 1}), \
+        pr = dict(state="open", draft=False, head={"sha": "head"}, changed_files=1)
+        with patch.multiple(flow, NUMBER=2, HEAD="head", BASE="base", RUN={"head_sha": "head"}), \
+                patch.dict(flow.os.environ, {"GITHUB_SHA": "base"}), patch.object(flow, "current", return_value=pr), \
                 patch.object(flow, "existing_review", return_value=None), \
                 patch.object(flow, "github", return_value=files) as github, \
                 patch.object(flow, "invoke", return_value={}):
@@ -108,7 +118,7 @@ class Tests(unittest.TestCase):
                   requested_reviewers=[], requested_teams=[])
         with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}), \
                 patch.multiple(flow, BASE="old", HEAD="new", PULL="/pulls/2"), \
-                patch.object(flow, "current", return_value=pr), patch.object(flow, "wait_for_build"), \
+                patch.object(flow, "current", return_value=pr), patch.object(flow, "check_build"), \
                 patch.object(flow, "existing_review", return_value="clear"), \
                 patch.object(flow, "contents", side_effect=[OLD_BODY, NEW_BODY, NEW_BODY]), \
                 patch.object(flow, "github") as github, patch.object(flow, "invoke") as invoke:

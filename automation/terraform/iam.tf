@@ -18,7 +18,7 @@ resource "aws_iam_role" "actions" {
       Condition = {
         StringEquals = {
           "token.actions.githubusercontent.com:aud" = "sts.amazonaws.com"
-          "token.actions.githubusercontent.com:sub" = "repository_id:${var.repository_id}:workflow_ref:${var.repository}/.github/workflows/review.yml@refs/heads/main:event_name:pull_request_target"
+          "token.actions.githubusercontent.com:sub" = "repository_id:${var.repository_id}:workflow_ref:${var.repository}/.github/workflows/review.yml@refs/heads/main:event_name:workflow_run"
         }
       }
     }]

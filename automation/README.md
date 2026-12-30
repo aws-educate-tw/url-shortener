@@ -1,7 +1,7 @@
 # Delivery for maintainers
 
 The build runs untrusted contributors' code with a read-only checkout and no deployment
-identity. A separate pull request target workflow checks out only the base commit.
+identity. After CI finishes, a workflow_run handler checks out only the matching main commit.
 It submits bounded public changes to Bedrock as text, verifies candidate comments in
 a second call, and posts a comment review against that exact head. The model has no
 tools. It cannot approve, push, publish, select a Slack channel or invoke AWS operations.
@@ -23,7 +23,8 @@ with permission to post and edit its own messages.
 2. In GitHub, set the repository OIDC subject template to `repository_id`,
    `workflow_ref` and `event_name`, in that order. Check other integrations before changing it.
    The trust policy pins the repository ID, the base workflow on main and the event.
-   Adjust the repository check in the workflow for a fork.
+   Adjust the repository check in the workflow for your own installation. Runs without a unique
+   linked pull request or with a stale base are ineligible for automated release.
 3. Configure Actions secrets `REVIEW_ROLE` and `REVIEW_FUNCTION` from the outputs,
    `DELIVERY_REGION` from the deployment region, and `PUBLISHER_ID` from the explicitly
    enrolled numeric GitHub user ID. AWS keys and Slack tokens never belong in the workflow.
