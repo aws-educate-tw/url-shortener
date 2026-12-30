@@ -88,7 +88,9 @@ def inspect():
         complete = (len(files) == pr["changed_files"] and all(p["patch"] for p in patches)
                     and len(json.dumps(patches)) <= 85000)
         report = invoke("review", files=patches, policy=Path("REVIEW.md").read_text()) if complete else {}
-        comments = report.get("comments", [])
+        comments = report["comments"] if complete else []
+        if not isinstance(comments, list):
+            raise ValueError("Incomplete review")
         result = ("partial" if not complete else "findings" if comments else "clear")
         label = {"partial": "Coverage incomplete. Manual review required.",
                  "findings": f"{len(comments)} verified finding(s). See inline feedback.",

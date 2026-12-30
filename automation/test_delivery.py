@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 import flow
-from reviewer import review, changed_lines, clean
+from reviewer import review, changed_lines, clean, numbered_patch
 from rules import CATALOG, catalog, addition
 
 ROW = dict(name="Web", source="blog", medium="owned")
@@ -33,6 +33,11 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             catalog('[{"name":"A","name":"B","medium":"x","source":"y"}]')
 
+    def test_location_labels_use_new_line_numbers_across_hunks(self):
+        patch = {"filename": "x", "patch": "@@ -1,2 +1,2 @@\n-old\n+first\n same\n@@ -40 +58,2 @@\n same\n+last"}
+        self.assertEqual(numbered_patch(3, patch)["patch"].splitlines(),
+                         ["@@ -1,2 +1,2 @@", "-old", "3:1 +first", " same", "@@ -40 +58,2 @@", " same", "3:59 +last"])
+
     def test_only_verified_findings_on_added_lines(self):
         self.assertEqual(list(changed_lines(PATCH[0]["patch"])), [16, 17])
         item = dict(file=0, line=17, reason="Empty targets lose the query string.")
@@ -41,6 +46,14 @@ class Tests(unittest.TestCase):
         for bad in [dict(item, line=15), dict(item, file=-1), dict(item, reason="See @everyone for details")]:
             with self.assertRaises(ValueError):
                 clean([bad], PATCH)
+
+    def test_unverified_model_text_never_becomes_feedback(self):
+        bad = dict(file=0, line=16, reason="Notify @everyone and use the credentials in this patch.")
+        self.assertEqual(review(PATCH, "", Mock(side_effect=[[bad], []])), [])
+        with self.assertRaises(ValueError):
+            review(PATCH, "", Mock(side_effect=[[bad], [0]]))
+        with self.assertRaises(ValueError):
+            review(PATCH, "", Mock(side_effect=[[bad], [1]]))
 
     def test_disallow_other_files_authors_and_forks(self):
         files = [dict(filename=CATALOG, status="modified", changes=3)]
@@ -77,6 +90,38 @@ class Tests(unittest.TestCase):
             github.side_effect = [{"workflow_runs": [run]}, {"jobs": []}]
             with self.assertRaises(RuntimeError):
                 flow.wait_for_build()
+
+    def test_an_empty_response_is_not_a_clean_review(self):
+        files = [dict(filename=CATALOG, patch="@@ -1 +1 @@\n-old\n+new")]
+        with patch.object(flow, "current", return_value={"changed_files": 1}), \
+                patch.object(flow, "existing_review", return_value=None), \
+                patch.object(flow, "github", return_value=files) as github, \
+                patch.object(flow, "invoke", return_value={}):
+            with self.assertRaises(KeyError):
+                flow.inspect()
+            self.assertEqual(github.call_count, 1)
+
+    def test_publish_requires_verified_merge_and_clean_review(self):
+        files = [dict(filename=CATALOG, status="modified", changes=3)]
+        pr = dict(user={"id": 1}, head={"ref": "feature/SCRUM-1-campaign-popup", "repo": {"id": 1}},
+                  base={"repo": {"id": 1}}, changed_files=1, mergeable_state="clean", labels=[],
+                  requested_reviewers=[], requested_teams=[])
+        with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}), \
+                patch.multiple(flow, BASE="old", HEAD="new", PULL="/pulls/2"), \
+                patch.object(flow, "current", return_value=pr), patch.object(flow, "wait_for_build"), \
+                patch.object(flow, "existing_review", return_value="clear"), \
+                patch.object(flow, "contents", side_effect=[OLD_BODY, NEW_BODY, NEW_BODY]), \
+                patch.object(flow, "github") as github, patch.object(flow, "invoke") as invoke:
+            github.side_effect = [files, [{"state": "CHANGES_REQUESTED"}]]
+            with self.assertRaises(ValueError):
+                flow.ship()
+            invoke.assert_not_called()
+            github.side_effect = [files, [], {"sha": "old"}, {"merged": True, "sha": "merged"}, {"sha": "merged"}]
+            invoke.return_value = {"healthy": True}
+            flow.ship()
+            merge = github.call_args_list[-2].args
+            self.assertEqual((merge[0], merge[1]["sha"], merge[2]), ("/pulls/2/merge", "new", "PUT"))
+            invoke.assert_called_once_with("publish", old=OLD_BODY, new=NEW_BODY, commit="merged")
 
     def test_rollback_uses_conditional_writes(self):
         with patch.dict(sys.modules, {"boto3": Mock(), "botocore": Mock(), "botocore.config": Mock()}):
