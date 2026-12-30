@@ -26,15 +26,24 @@ STATES = {
 }
 
 
-def ask(system, source):
-    client = boto3.client("bedrock-runtime", config=Config(read_timeout=65, retries={"max_attempts": 1}))
+def ask(system, source, *, verify=False):
+    item = {"type": "integer"} if verify else {
+        "type": "object", "additionalProperties": False,
+        "properties": {"file": {"type": "integer"}, "line": {"type": "integer"}, "reason": {"type": "string"}},
+        "required": ["file", "line", "reason"],
+    }
+    schema = {"type": "object", "additionalProperties": False, "required": ["results"],
+              "properties": {"results": {"type": "array", "items": item}}}
+    output = {"textFormat": {"type": "json_schema", "structure": {
+        "jsonSchema": {"name": "review", "schema": json.dumps(schema)}}}}
+    client = boto3.client("bedrock-runtime", config=Config(read_timeout=110, retries={"max_attempts": 0}))
     response = client.converse(modelId=ENV["MODEL"], system=[{"text": system}],
                                messages=[{"role": "user", "content": [{"text": source}]}],
-                               inferenceConfig={"maxTokens": 1100})
+                               inferenceConfig={"maxTokens": 1500}, outputConfig=output)
     if response["stopReason"] != "end_turn":
         raise ValueError("Incomplete review")
     text = response["output"]["message"]["content"][0]["text"].strip()
-    return json.loads(text.removeprefix("```json").removeprefix("```").removesuffix("```"))
+    return json.loads(text)["results"]
 
 
 def slack(method, token, **params):
