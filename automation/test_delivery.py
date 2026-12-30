@@ -60,15 +60,17 @@ class Tests(unittest.TestCase):
             flow.current()
 
     def test_build_must_match_pr_and_base(self):
-        run = {"id": 1, "status": "completed", "conclusion": "success",
-               "pull_requests": [{"number": 2, "base": {"sha": "base"}}]}
+        pull = {"number": 2, "head": {"sha": "head"}, "base": {"sha": "base"}}
+        run = {"id": 1, "status": "completed", "head_sha": "head",
+               "conclusion": "success", "pull_requests": [pull]}
         jobs = {"jobs": [{"name": "Lint, test and build", "conclusion": "success"}]}
         with patch.multiple(flow, NUMBER=2, BASE="base", HEAD="head"), patch.object(flow, "github") as github:
             github.side_effect = [{"workflow_runs": [run]}, jobs]
             flow.wait_for_build()
             self.assertIn("head_sha=head", github.call_args_list[0].args[0])
             for bad in [dict(run, conclusion="failure"), dict(run, pull_requests=[]),
-                        dict(run, pull_requests=[{"number": 2, "base": {"sha": "other"}}])]:
+                        dict(run, head_sha="other"), dict(run, pull_requests=[dict(pull, head={"sha": "old"})]),
+                        dict(run, pull_requests=[dict(pull, base={"sha": "other"})])]:
                 github.side_effect = [{"workflow_runs": [bad]}]
                 with self.assertRaises(RuntimeError):
                     flow.wait_for_build()

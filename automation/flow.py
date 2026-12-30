@@ -109,8 +109,9 @@ def wait_for_build():
         runs = github(f"/actions/workflows/ci.yml/runs?event=pull_request&head_sha={HEAD}")["workflow_runs"]
         if runs and runs[0]["status"] == "completed":
             run = runs[0]
-            if run["conclusion"] != "success" or not any(
-                p["number"] == NUMBER and p["base"]["sha"] == BASE for p in run["pull_requests"]
+            if run["conclusion"] != "success" or run["head_sha"] != HEAD or not any(
+                p["number"] == NUMBER and p["head"]["sha"] == HEAD and p["base"]["sha"] == BASE
+                for p in run["pull_requests"]
             ):
                 raise RuntimeError("Build failed or base changed")
             jobs = github(f"/actions/runs/{run['id']}/jobs")["jobs"]
