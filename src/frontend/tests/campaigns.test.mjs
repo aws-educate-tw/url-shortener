@@ -15,6 +15,23 @@ test("overwrites supplied tags once and retains unspecified tags", () => {
   assert.equal(new URL(link).searchParams.get("utm_term"), "go");
 });
 
+test("empty fields leave the original URL unchanged", () => {
+  for (const raw of ["https://example.org", "https://example.org/a%20b?x=%20#notes"]) {
+    assert.equal(trackingLink(raw, { source: "  ", campaign: "" }), raw);
+  }
+});
+
+test("preserves international paths and encodes campaign text once", () => {
+  const path = "/\u6d3b\u52d5";
+  const campaign = "\u53f0\u5317 & \u793e\u7fa4";
+  const raw = new URL(path + "?q=1#agenda", "https://example.org");
+  const result = new URL(trackingLink(raw.href, { source: "event", campaign }));
+  assert.equal(decodeURIComponent(result.pathname), path);
+  assert.equal(result.searchParams.get("q"), "1");
+  assert.equal(result.searchParams.get("utm_campaign"), campaign);
+  assert.equal(result.hash, "#agenda");
+});
+
 test("requires a web destination without credentials", () => {
   for (const value of ["file:///tmp", "javascript:void(0)", "//example.org", "https://user@example.org"]) {
     assert.throws(() => trackingLink(value, {}));
