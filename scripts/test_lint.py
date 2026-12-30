@@ -5,7 +5,7 @@ import tempfile
 import unittest
 
 from check_public import rejected, scan
-from lint_git import BRANCH, SUBJECT
+from lint_git import BRANCH, SUBJECT, lint
 from lint_terraform import violations
 
 
@@ -16,10 +16,12 @@ class PolicyTests(unittest.TestCase):
             resource "aws_dynamodb_table" "links" { billing_mode = "PAY_PER_REQUEST" }
             # resource "aws_instance" "just_a_comment" {}
         """)), [])
-        self.assertTrue(BRANCH.fullmatch("feature/SCRUM-1-campaign"))
-        self.assertTrue(SUBJECT.fullmatch("fix(links): preserve fragments (SCRUM-1)"))
-        self.assertFalse(BRANCH.fullmatch("codex/new-task"))
-        self.assertFalse(SUBJECT.fullmatch("misc(links): ship (SCRUM-1)"))
+        self.assertTrue(BRANCH.fullmatch("feature/1-campaign"))
+        self.assertTrue(SUBJECT.fullmatch("fix(links): preserve fragments (#1)"))
+        self.assertFalse(BRANCH.fullmatch("codex/1-new-task"))
+        self.assertFalse(BRANCH.fullmatch("feature/TEAM-1-campaign"))
+        self.assertFalse(BRANCH.fullmatch("feature/0-campaign"))
+        self.assertFalse(SUBJECT.fullmatch("misc(links): ship (#1)"))
 
     def test_reject_fixed_or_unreviewed_capacity(self):
         for kind in ("aws_instance", "aws_nat_gateway", "aws_lambda_provisioned_concurrency_config",
@@ -56,12 +58,14 @@ class PolicyTests(unittest.TestCase):
                                     "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
 
                 git("init", "-q")
-                git("commit", "--allow-empty", "-m", "test(policy): create baseline (SCRUM-1)")
+                git("commit", "--allow-empty", "-m", "test(policy): create baseline (#1)")
                 Path("example.tfvars").write_text("# synthetic fixture")
                 git("add", "example.tfvars")
-                git("commit", "-m", "test(policy): add fixture (SCRUM-1)")
+                git("commit", "-m", "test(policy): add fixture (#1)")
                 Path("example.tfvars").unlink()
-                git("commit", "-am", "test(policy): remove fixture (SCRUM-1)")
+                git("commit", "-am", "test(policy): remove fixture (#1)")
+                self.assertFalse(lint("test/1-policy", "HEAD~2..HEAD"))
+                self.assertTrue(lint("test/2-policy", "HEAD~2..HEAD"))
                 self.assertEqual([name for _, name in scan("HEAD~2..HEAD")], ["example.tfvars"])
             finally:
                 os.chdir(previous)

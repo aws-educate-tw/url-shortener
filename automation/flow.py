@@ -58,10 +58,26 @@ def current(*, skip_outdated=False):
     return pr
 
 
+def linked_issue(pr):
+    branch = re.fullmatch(r"[a-z]+/([1-9][0-9]*)-[a-z0-9-]+", pr["head"]["ref"])
+    body = re.sub(r"<!--.*?-->", "", pr.get("body") or "", flags=re.S).strip()
+    parts = re.split(r"^## (Change|Verification|Risk and rollback)[ \t]*\r?$", body, flags=re.M)
+    if not branch or parts[0].strip() != f"Closes #{branch[1]}":
+        raise ValueError("Start the PR with Closes #123 matching the branch issue.")
+    if parts[1::2] != ["Change", "Verification", "Risk and rollback"] or not all(p.strip() for p in parts[2::2]):
+        raise ValueError("Complete the change, verification and risk sections of the PR template.")
+    if re.search(r"(?i)\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?)\s+\S*#[0-9]+", "\n".join(parts[2::2])):
+        raise ValueError("Link only one closing issue per PR.")
+    issue = github("/issues/" + branch[1])
+    if issue["number"] != int(branch[1]) or issue["state"] != "open" or "pull_request" in issue:
+        raise ValueError("Link an open issue from this repository, not a pull request.")
+    return issue["number"]
+
+
 def eligible(pr, files):
     return (pr["user"]["id"] == int(os.environ["PUBLISHER_ID"])
             and pr["head"]["repo"]["id"] == pr["base"]["repo"]["id"]
-            and re.fullmatch(r"feature/SCRUM-[1-9]\d*-campaign-[a-z0-9-]+", pr["head"]["ref"])
+            and re.fullmatch(r"feature/[1-9][0-9]*-campaign-[a-z0-9-]+", pr["head"]["ref"])
             and pr["changed_files"] == len(files) == 1
             and files[0]["filename"] == CATALOG and files[0]["status"] == "modified"
             and files[0]["changes"] <= 8)
@@ -143,10 +159,9 @@ def ship():
     old, new = contents(BASE), contents(HEAD)
     if not addition(old, new) or github("/commits/main")["sha"] != BASE:
         raise ValueError("Unexpected base or payload")
-    key = pr["head"]["ref"].split("/")[1].split("-campaign-")[0]
-    current()
+    number = linked_issue(current())
     merged = github(PULL + "/merge", {"sha": HEAD, "merge_method": "squash",
-                    "commit_title": f"feat(campaigns): add tracking preset ({key})",
+                    "commit_title": f"feat(campaigns): add tracking preset (#{number})",
                     "commit_message": ""}, "PUT")
     if not merged["merged"] or github("/commits/main")["sha"] != merged["sha"] or contents(merged["sha"]) != new:
         raise RuntimeError("Merge not verified")
@@ -155,6 +170,9 @@ def ship():
 
 
 if __name__ == "__main__":
+    if sys.argv[1] == "issue":
+        print("Verified open issue", linked_issue(EVENT["pull_request"]))
+        sys.exit(0)
     try:
         {"review": inspect, "ship": ship}[sys.argv[1]]()
     except Exception as error:

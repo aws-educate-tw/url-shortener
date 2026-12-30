@@ -4,19 +4,19 @@ import sys
 
 BRANCH = re.compile(
     r"(feature|bugfix|hotfix|refactor|docs|test|chore|ci|build|perf|style|revert)/"
-    r"SCRUM-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*"
+    r"(?P<issue>[1-9][0-9]*)-[a-z0-9]+(?:-[a-z0-9]+)*"
 )
 SUBJECT = re.compile(
     r"(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
-    r"\([a-zA-Z0-9._/-]+\)!?: \S(?:.*\S)? \(SCRUM-[1-9][0-9]*\)"
+    r"\([a-zA-Z0-9._/-]+\)!?: \S(?:.*\S)? \(#(?P<issue>[1-9][0-9]*)\)"
 )
 
 
 def lint(branch, revision_range):
     failed = False
-    # GitHub sets head_ref only for pull requests.
-    if branch and not BRANCH.fullmatch(branch):
-        print(f"Invalid branch {branch!r}. Example: bugfix/SCRUM-345-email-upload")
+    work = BRANCH.fullmatch(branch)
+    if branch and not work:
+        print("Expected a team branch such as bugfix/123-email-upload")
         failed = True
 
     log = subprocess.check_output(
@@ -24,8 +24,9 @@ def lint(branch, revision_range):
     )
     for line in log.splitlines():
         sha, _, subject = line.partition(" ")
-        if not SUBJECT.fullmatch(subject):
-            print(f"Invalid subject at {sha}. Expected type(scope): description (SCRUM-123)")
+        commit = SUBJECT.fullmatch(subject)
+        if not commit or (work and commit["issue"] != work["issue"]):
+            print(f"Expected type(scope): description (#123) matching the branch issue at {sha}")
             failed = True
     return failed
 

@@ -14,6 +14,7 @@ jobs:
     if: >-
       github.repository == 'aws-educate-tw/url-shortener' &&
       github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion != 'cancelled' &&
       github.event.workflow_run.path == '.github/workflows/ci.yml' &&
       github.event.workflow_run.pull_requests[0].number &&
       github.event.workflow_run.pull_requests[0].base.sha == github.sha
@@ -52,6 +53,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      issues: read
       pull-requests: read
       id-token: write
     concurrency: campaign-production
