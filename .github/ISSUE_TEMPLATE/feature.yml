@@ -1,0 +1,35 @@
+name: Feature request
+description: Propose a small, testable change to URL Shortener.
+body:
+  - type: markdown
+    attributes:
+      value: Search existing issues first. Write in English and use synthetic examples. This issue is public.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who needs this and why?
+      description: Describe the task and the current limitation.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Proposed behavior
+      description: Give one example and say what should stay unchanged.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: List observable results and how to verify each one.
+      placeholder: |
+        - [ ] Given a URL with a fragment, the preview keeps the fragment.
+        - [ ] A browser test covers the result.
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Constraints
+      description: Mention any impact on permissions, data, usage costs or compatibility.

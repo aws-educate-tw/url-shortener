@@ -25,7 +25,10 @@ existing object stops the release. Keep `campaigns/` out of destructive dashboar
 
 ## Contributing
 
-Start with [AGENTS.md](AGENTS.md) for the repository map, local checks and release boundaries.
+Search [GitHub Issues](https://github.com/aws-educate-tw/url-shortener/issues) before proposing
+a change. Use the feature or bug form and write in English. The URL Shortener board in
+[Projects](https://github.com/aws-educate-tw/url-shortener/projects) tracks each issue through
+review and closure. See [AGENTS.md](AGENTS.md) for local checks and release boundaries.
 
 Use Node 24 and pnpm 10.25.0 in `src/frontend`. Copy `.env.example` to `.env`, supply the public
 API origins and short domain, then run `pnpm install --frozen-lockfile`, `pnpm lint`,

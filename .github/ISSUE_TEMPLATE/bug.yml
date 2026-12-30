@@ -1,0 +1,30 @@
+name: Bug report
+description: Report a reproducible problem with safe example data.
+body:
+  - type: markdown
+    attributes:
+      value: Write in English. Do not post security reports, private links, personal data, tokens or raw logs here.
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Include the affected version or commit if known. Use example.org for links.
+      placeholder: |
+        1. Open the campaign builder.
+        2. Enter https://example.org/events#agenda and select a preset.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result
+      description: Describe the impact and how often it happens.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What would a passing regression test demonstrate?
+    validations:
+      required: true

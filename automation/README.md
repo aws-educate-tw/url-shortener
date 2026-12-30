@@ -42,7 +42,9 @@ Require an up-to-date branch and the GitHub Actions source. Do not add a bypass.
 Only a single validated addition to the existing campaign preset catalog from an enrolled
 author on a same-repository feature branch can ship unattended. CI must succeed on the
 same revision, the independent review must be clear, the base must be unchanged and
-GitHub must report a clean merge. A label, manual reviewer request, change request,
+GitHub must report a clean merge. The build checks the PR template and the open issue
+against the branch number. The ship job checks the current PR and issue again before merging.
+A label, manual reviewer request, change request,
 draft, fork or any extra file prevents automated release. Keep branch protection in place.
 A commit-pinned squash merge runs before publication. The service compares the old catalog
 and uses S3 conditional writes, verifies the public response, and attempts to restore the

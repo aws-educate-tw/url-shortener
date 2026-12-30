@@ -13,6 +13,8 @@ ROW = dict(name="Web", source="blog", medium="owned")
 NEW = dict(name="Newsletter", source="news", medium="email")
 OLD_BODY = json.dumps([ROW])
 NEW_BODY = json.dumps([ROW, NEW])
+PR_BODY = "Closes #1\n\n## Change\nAdd a preset.\n## Verification\nTests passed.\n## Risk and rollback\nRestore the catalog."
+ISSUE = {"number": 1, "state": "open"}
 PATCH = [{"filename": "link.js", "patch": "@@ -10,2 +15,3 @@\n same\n-bad\n+new\n+return a"}]
 
 
@@ -22,6 +24,8 @@ class Tests(unittest.TestCase):
 
     def test_append_only(self):
         self.assertTrue(addition(OLD_BODY, NEW_BODY))
+        self.assertFalse(addition(OLD_BODY, json.dumps([ROW, NEW, dict(NEW, name="Second")])))
+        self.assertFalse(addition(OLD_BODY, json.dumps([dict(ROW, source="other"), NEW])))
         self.assertFalse(addition(NEW_BODY, OLD_BODY))
         self.assertFalse(addition(OLD_BODY, json.dumps([NEW, ROW])))
 
@@ -55,9 +59,25 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             review(PATCH, "", Mock(side_effect=[[bad], [1]]))
 
+    def test_issue_and_pull_request_must_match(self):
+        pr = {"head": {"ref": "feature/1-campaign-popup"}, "body": PR_BODY}
+        with patch.object(flow, "github") as github:
+            for body in (None, "Closes #1", PR_BODY.replace("#1", "#2"),
+                         PR_BODY.replace("Tests passed.", "<!-- TODO -->"), PR_BODY + "\nFixes #2"):
+                with self.assertRaises(ValueError):
+                    flow.linked_issue(dict(pr, body=body))
+            github.assert_not_called()
+            for invalid in (dict(ISSUE, state="closed"), dict(ISSUE, number=2), dict(ISSUE, pull_request={})):
+                github.return_value = invalid
+                with self.assertRaises(ValueError):
+                    flow.linked_issue(pr)
+            github.return_value = ISSUE
+            self.assertEqual(flow.linked_issue(dict(pr, body=PR_BODY.replace("\n", "\r\n"))), 1)
+            github.assert_called_with("/issues/1")
+
     def test_disallow_other_files_authors_and_forks(self):
         files = [dict(filename=CATALOG, status="modified", changes=3)]
-        pr = dict(user={"id": 1}, head={"ref": "feature/SCRUM-1-campaign-popup", "repo": {"id": 1}},
+        pr = dict(user={"id": 1}, head={"ref": "feature/1-campaign-popup", "repo": {"id": 1}},
                   base={"repo": {"id": 1}}, changed_files=1)
         with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}):
             self.assertTrue(flow.eligible(pr, files))
@@ -113,8 +133,8 @@ class Tests(unittest.TestCase):
 
     def test_publish_requires_verified_merge_and_clean_review(self):
         files = [dict(filename=CATALOG, status="modified", changes=3)]
-        pr = dict(user={"id": 1}, head={"ref": "feature/SCRUM-1-campaign-popup", "repo": {"id": 1}},
-                  base={"repo": {"id": 1}}, changed_files=1, mergeable_state="clean", labels=[],
+        pr = dict(user={"id": 1}, head={"ref": "feature/1-campaign-popup", "repo": {"id": 1}},
+                  base={"repo": {"id": 1}}, changed_files=1, body=PR_BODY, mergeable_state="clean", labels=[],
                   requested_reviewers=[], requested_teams=[])
         with patch.dict(flow.os.environ, {"PUBLISHER_ID": "1"}), \
                 patch.multiple(flow, BASE="old", HEAD="new", PULL="/pulls/2"), \
@@ -126,11 +146,12 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 flow.ship()
             invoke.assert_not_called()
-            github.side_effect = [files, [], {"sha": "old"}, {"merged": True, "sha": "merged"}, {"sha": "merged"}]
+            github.side_effect = [files, [], {"sha": "old"}, ISSUE, {"merged": True, "sha": "merged"}, {"sha": "merged"}]
             invoke.return_value = {"healthy": True}
             flow.ship()
             merge = github.call_args_list[-2].args
             self.assertEqual((merge[0], merge[1]["sha"], merge[2]), ("/pulls/2/merge", "new", "PUT"))
+            self.assertEqual(merge[1]["commit_title"], "feat(campaigns): add tracking preset (#1)")
             invoke.assert_called_once_with("publish", old=OLD_BODY, new=NEW_BODY, commit="merged")
 
     def test_rollback_uses_conditional_writes(self):
