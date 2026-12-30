@@ -42,7 +42,7 @@ Require an up-to-date branch and the GitHub Actions source. Do not add a bypass.
 
 ## Optional review and repair
 
-The [shared workflows](https://github.com/aws-educate-tw/.github/tree/771dec3d01e2fe34f7b7b3544e08e44810f81259/review)
+The [shared workflows](https://github.com/aws-educate-tw/.github/tree/a45e9fb6b6c12daefcea148b9e44979aa05fbe05/review)
 are pinned separately from delivery. Both are disabled by default. Keep the same
 reviewed SHA in each caller and in the advisory role trust. Review pin changes as code.
 
@@ -68,7 +68,7 @@ author on a same-repository feature branch can ship unattended. CI must succeed 
 same revision, the independent review must be clear, the base must be unchanged and
 GitHub must report a clean merge. The build checks the PR template and the open issue
 against the branch number. The ship job checks the current PR and issue again before merging.
-A label, manual reviewer request, change request, draft, fork or any extra file
+A label, review request, PR comment, human review, draft, fork or any extra file
 prevents automated release. Require one commit from the enrolled author and committer
 directly on the tested base. Any additional commit, including a Steward repair,
 or a rewritten or restored branch needs a human. Keep branch protection in place.

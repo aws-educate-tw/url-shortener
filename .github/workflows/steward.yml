@@ -17,7 +17,7 @@ jobs:
       issues: read
       pull-requests: read
       id-token: write
-    uses: aws-educate-tw/.github/.github/workflows/steward.yml@771dec3d01e2fe34f7b7b3544e08e44810f81259
+    uses: aws-educate-tw/.github/.github/workflows/steward.yml@a45e9fb6b6c12daefcea148b9e44979aa05fbe05
     with:
       data_file: src/frontend/public/campaigns/presets.json
     secrets:

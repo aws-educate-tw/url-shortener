@@ -20,7 +20,7 @@ jobs:
       contents: read
       pull-requests: read
       id-token: write
-    uses: aws-educate-tw/.github/.github/workflows/review.yml@771dec3d01e2fe34f7b7b3544e08e44810f81259
+    uses: aws-educate-tw/.github/.github/workflows/review.yml@a45e9fb6b6c12daefcea148b9e44979aa05fbe05
     with:
       number: ${{ inputs.number }}
       head: ${{ inputs.head }}

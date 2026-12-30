@@ -92,7 +92,8 @@ def original_commit(publisher):
         return False
     events = github(f"/issues/{NUMBER}/timeline?per_page=100")
     return len(events) < 100 and not any(item.get("event") in (
-        "head_ref_force_pushed", "head_ref_deleted", "head_ref_restored", "base_ref_changed"
+        "head_ref_force_pushed", "head_ref_deleted", "head_ref_restored", "base_ref_changed",
+        "review_requested", "commented"
     ) for item in events)
 
 
@@ -176,7 +177,8 @@ def ship():
     reviews = github(PULL + "/reviews?per_page=100")
     if (BASE != os.environ["GITHUB_SHA"] or not eligible(pr, files)
             or existing_review() != "clear" or pr.get("mergeable_state") != "clean"
-            or len(reviews) >= 100 or any(r["state"] == "CHANGES_REQUESTED" for r in reviews)
+            or len(reviews) >= 100 or any(r["state"] != "COMMENTED"
+                                         or r["user"]["login"] != "github-actions[bot]" for r in reviews)
             or pr["requested_reviewers"] or pr["requested_teams"] or pr["labels"]):
         raise ValueError("Needs human review")
     old, new = contents(BASE), contents(HEAD)

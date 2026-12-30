@@ -120,7 +120,8 @@ class Tests(unittest.TestCase):
             for field, value in [("committer", dict(id=2)), ("author", None), ("parents", [dict(sha="old")])]:
                 github.side_effect = [dict(commit, **{field: value})]
                 self.assertFalse(flow.original_commit(1))
-            for events in [[dict(event="head_ref_force_pushed")], [dict(event="head_ref_restored")], [{}] * 100]:
+            for events in [[dict(event="head_ref_force_pushed")], [dict(event="head_ref_restored")],
+                           [dict(event="commented")], [dict(event="review_requested")], [{}] * 100]:
                 github.side_effect = [commit, events]
                 self.assertFalse(flow.original_commit(1))
 
@@ -227,10 +228,11 @@ class Tests(unittest.TestCase):
                 patch.object(flow, "existing_review", return_value="clear"), \
                 patch.object(flow, "contents", side_effect=lambda ref: OLD_BODY if ref == "old" else NEW_BODY), \
                 patch.object(flow, "github") as github, patch.object(flow, "invoke") as invoke:
-            github.side_effect = [files, [{"state": "CHANGES_REQUESTED"}]]
-            with self.assertRaises(ValueError):
-                flow.ship()
-            invoke.assert_not_called()
+            for review_item in [dict(state="CHANGES_REQUESTED"), dict(state="COMMENTED", user=dict(login="maintainer"))]:
+                github.side_effect = [files, [review_item]]
+                with self.assertRaises(ValueError):
+                    flow.ship()
+                invoke.assert_not_called()
             main = {"sha": "merged", "commit": {"tree": {"sha": "tested"}}}
             calls = [files, [], {"sha": "old"}, ISSUE, {"merged": True, "sha": "merged"}, main]
             github.side_effect = calls + [{"commit": {"tree": {"sha": "other"}}}]
