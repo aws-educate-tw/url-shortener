@@ -6,7 +6,10 @@ BRANCH = re.compile(
     r"(feature|bugfix|hotfix|refactor|docs|test|chore|ci|build|perf|style|revert)/"
     r"SCRUM-[1-9][0-9]*-[a-z0-9]+(?:-[a-z0-9]+)*"
 )
-SUBJECT = re.compile(r"[a-z]+\([a-zA-Z0-9._/-]+\)!?: \S(?:.*\S)? \(SCRUM-[1-9][0-9]*\)")
+SUBJECT = re.compile(
+    r"(?:feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)"
+    r"\([a-zA-Z0-9._/-]+\)!?: \S(?:.*\S)? \(SCRUM-[1-9][0-9]*\)"
+)
 
 
 def lint(branch, revision_range):

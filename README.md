@@ -25,6 +25,8 @@ existing object stops the release. Keep `campaigns/` out of destructive dashboar
 
 ## Contributing
 
+Start with [AGENTS.md](AGENTS.md) for the repository map, local checks and release boundaries.
+
 Use Node 24 and pnpm 10.25.0 in `src/frontend`. Copy `.env.example` to `.env`, supply the public
 API origins and short domain, then run `pnpm install --frozen-lockfile`, `pnpm lint`,
 `pnpm typecheck` and `pnpm build`. The dashboard expects an authentication API implementing

@@ -2,7 +2,7 @@ import typescript from "@typescript-eslint/eslint-plugin";
 import parser from "@typescript-eslint/parser";
 
 export default [{
-  files: ["app/**/*.{ts,tsx}"],
+  files: ["app/**/*.{ts,tsx}", "public/campaigns/**/*.mjs", "tests/**/*.mjs"],
   plugins: { "@typescript-eslint": typescript },
   languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
   rules: {
@@ -11,6 +11,8 @@ export default [{
     "no-dupe-else-if": "error",
     "no-duplicate-case": "error",
     "no-fallthrough": "error",
+    "no-eval": "error",
+    "no-new-func": "error",
     "no-unreachable": "error",
     "no-unsafe-finally": "error",
     "no-unsafe-optional-chaining": "error",
