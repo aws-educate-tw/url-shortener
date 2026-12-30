@@ -108,7 +108,7 @@ module "cloudfront" {
     #   code    = file("./cloudfront_functions/kvstore-redirect.js")
     #   publish = true
     #   key_value_store_associations = [
-    #     "arn:aws:cloudfront::123456789012:key-value-store/example-redirects"
+    #     "your-key-value-store-arn"
     #   ]
     # }
   }

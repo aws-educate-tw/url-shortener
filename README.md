@@ -1,5 +1,30 @@
 # URL Shortener
 
+An MIT-licensed, self-hosted link manager with custom aliases, expiry, redirects and click analytics.
+The React dashboard is served from private S3 through CloudFront. API Gateway routes requests
+to Go Lambda functions backed by DynamoDB on demand. The redirect service delivers events to
+S3 through Firehose for analytics. Storage, requests, data processing and transfer can incur
+charges even when there are no servers to provision. DNS, retained data and custom domains
+may have ongoing costs.
+
+## Contributing
+
+Use Node 24 and pnpm 10.25.0 in `src/frontend`. Copy `.env.example` to `.env`, supply the public
+API origins and short domain, then run `pnpm install --frozen-lockfile`, `pnpm lint`,
+`pnpm typecheck` and `pnpm build`. The dashboard expects an authentication API implementing
+`/auth/login` and `/auth/users/me` and a compatible API Gateway authorizer. Keep API credentials
+out of all client-side variables. Run `go vet ./...` and `go test ./...` in each function directory.
+Run `python3 -m unittest discover -s automation` and `python3 scripts/check_public.py` at the root.
+
+See [delivery](automation/README.md) for the optional review pipeline.
+Each service has a separate Terraform state. Copy the example backend and variable files
+under each `terraform/env/local-dev/` to their private names without `.example`.
+Use a unique bucket prefix, configure your DNS zone, certificates, authorizer and analytics
+destination, and inspect every plan before applying. The existing stacks assume an AWS account
+with those shared resources and Docker for Lambda images. Never commit the filled-in files.
+
+## URL service
+
 ```bash
 cd src/url_service/terraform
 terraform init -backend-config="env/local-dev/env.tfbackend" -reconfigure

@@ -1,0 +1,69 @@
+name: Independent review
+on:
+  pull_request_target:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+concurrency:
+  group: review-${{ github.event.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: ${{ !github.event.pull_request.draft && github.repository == 'aws-educate-tw/url-shortener' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 6
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    outputs:
+      eligible: ${{ steps.review.outputs.eligible }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: automation
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ secrets.DELIVERY_REGION }}
+          role-to-assume: ${{ secrets.REVIEW_ROLE }}
+          mask-aws-account-id: true
+          retry-max-attempts: 2
+      - id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHER_ID: ${{ secrets.PUBLISHER_ID }}
+          DELIVERY_FUNCTION: ${{ secrets.REVIEW_FUNCTION }}
+        run: python3 automation/flow.py review
+
+  ship:
+    needs: review
+    if: needs.review.outputs.eligible == 'yes'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 18
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: read
+      id-token: write
+    concurrency: campaign-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+          sparse-checkout: automation
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          aws-region: ${{ secrets.DELIVERY_REGION }}
+          role-to-assume: ${{ secrets.REVIEW_ROLE }}
+          mask-aws-account-id: true
+          retry-max-attempts: 2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHER_ID: ${{ secrets.PUBLISHER_ID }}
+          DELIVERY_FUNCTION: ${{ secrets.REVIEW_FUNCTION }}
+        run: python3 automation/flow.py ship

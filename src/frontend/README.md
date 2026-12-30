@@ -106,7 +106,7 @@ Since the application is configured as a SPA (`ssr: false`), you can deploy it t
 
     ```bash
     export ENVIRONMENT=local-dev # or prod, dev, etc.
-    aws s3 sync build/client s3://${ENVIRONMENT}-aws-educate-url-shortener-frontend --delete
+    aws s3 sync build/client s3://${FRONTEND_BUCKET} --exclude "campaigns/*"
     ```
 
 3. **Create Invalidation**:
@@ -139,11 +139,11 @@ Create a `.env` file in `src/frontend/` to configure the API URL.
 **Local Development**:
 
 ```env
-VITE_API_URL=https://local-dev-url-service-internal-api-tpet.aws-educate.tw/local-dev
+VITE_API_URL=https://api.example.org
 ```
 
 **Production / Dev Environment**:
-The API URL follows the pattern: `https://api.tpet.aws-educate.tw/{environment}/`
+The API URL follows the pattern: `https://api.example.org`
 
 ### Tailwind CSS & shadcn/ui
 
