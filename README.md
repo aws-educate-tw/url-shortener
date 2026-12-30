@@ -7,6 +7,13 @@ S3 through Firehose for analytics. Storage, requests, data processing and transf
 charges even when there are no servers to provision. DNS, retained data and custom domains
 may have ongoing costs.
 
+## Releases
+
+[GitHub Releases](https://github.com/aws-educate-tw/url-shortener/releases) version the
+source code with [Semantic Versioning](https://semver.org/). The public contract covers
+link creation, redirects, expiry, campaign URL behavior and documented API responses.
+A source release does not imply that a hosted dashboard or API has been deployed.
+
 ## Campaign links
 
 Open `/campaigns/index.html` to create a tagged URL. Pick a preset or enter a source

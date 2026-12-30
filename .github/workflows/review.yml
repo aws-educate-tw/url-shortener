@@ -48,6 +48,8 @@ jobs:
   ship:
     needs: review
     if: needs.review.outputs.eligible == 'yes'
+    outputs:
+      commit: ${{ steps.publish.outputs.commit }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 6
     permissions:
@@ -69,8 +71,38 @@ jobs:
           role-to-assume: ${{ secrets.REVIEW_ROLE }}
           mask-aws-account-id: true
           retry-max-attempts: 2
-      - env:
+      - id: publish
+        env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHER_ID: ${{ secrets.PUBLISHER_ID }}
           DELIVERY_FUNCTION: ${{ secrets.REVIEW_FUNCTION }}
         run: python3 automation/flow.py ship
+
+  release:
+    name: Publish GitHub Release
+    needs: ship
+    if: >-
+      !cancelled() && github.repository == 'aws-educate-tw/url-shortener' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      ((github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha) ||
+       (needs.ship.result == 'success' && needs.ship.outputs.commit != ''))
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 4
+    concurrency: source-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.ship.outputs.commit || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+          sparse-checkout: automation
+      - name: Version the verified main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERIFIED_PRESET: ${{ needs.ship.outputs.commit }}
+        run: python3 automation/release.py

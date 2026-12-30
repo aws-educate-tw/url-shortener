@@ -55,3 +55,21 @@ To pause, disable the independent review workflow. Existing links continue to wo
 Inspect Actions for failed checks and CloudWatch for service errors. An uncertain write
 must be reconciled with the current main commit and object before any retry. SSM retains
 one message reference per pull request for updates. Remove references when retiring a pilot.
+
+## Source releases
+
+The independent workflow publishes the first source version as `v0.1.0`. A main build
+must pass. An automated preset merge follows a separate path because merges made with
+the workflow token do not trigger another push build. It passes its verified merge
+commit to the same release job only after the tested tree matches and live checks pass.
+The job has repository contents access only. It has no deployment credentials.
+
+Use a scoped Conventional Commit for the squash title. The highest change since the
+last release wins. A breaking `!` or `BREAKING CHANGE` footer increments major, `feat`
+increments minor, and `fix`, `perf` or `revert` increments patch. Other supported types
+alone do not publish. Preserve breaking markers when squashing.
+
+If publication fails, inspect the job and the current main revision. Rerun the release
+job for the same verified revision. An existing matching tag can be completed without
+moving it. If the catalog differs from the last release without a verified delivery,
+stop and reconcile it through a reviewed PR before publishing again. Never move a tag.

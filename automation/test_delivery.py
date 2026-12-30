@@ -140,19 +140,29 @@ class Tests(unittest.TestCase):
                 patch.multiple(flow, BASE="old", HEAD="new", PULL="/pulls/2"), \
                 patch.object(flow, "current", return_value=pr), patch.object(flow, "check_build"), \
                 patch.object(flow, "existing_review", return_value="clear"), \
-                patch.object(flow, "contents", side_effect=[OLD_BODY, NEW_BODY, NEW_BODY]), \
+                patch.object(flow, "contents", side_effect=lambda ref: OLD_BODY if ref == "old" else NEW_BODY), \
                 patch.object(flow, "github") as github, patch.object(flow, "invoke") as invoke:
             github.side_effect = [files, [{"state": "CHANGES_REQUESTED"}]]
             with self.assertRaises(ValueError):
                 flow.ship()
             invoke.assert_not_called()
-            github.side_effect = [files, [], {"sha": "old"}, ISSUE, {"merged": True, "sha": "merged"}, {"sha": "merged"}]
+            main = {"sha": "merged", "commit": {"tree": {"sha": "tested"}}}
+            calls = [files, [], {"sha": "old"}, ISSUE, {"merged": True, "sha": "merged"}, main]
+            github.side_effect = calls + [{"commit": {"tree": {"sha": "other"}}}]
+            with self.assertRaisesRegex(RuntimeError, "Merge not verified"):
+                flow.ship()
+            invoke.assert_not_called()
+            github.side_effect = calls + [main]
             invoke.return_value = {"healthy": True}
-            flow.ship()
-            merge = github.call_args_list[-2].args
+            self.assertEqual(flow.ship(), "merged")
+            merge = github.call_args_list[-3].args
             self.assertEqual((merge[0], merge[1]["sha"], merge[2]), ("/pulls/2/merge", "new", "PUT"))
             self.assertEqual(merge[1]["commit_title"], "feat(campaigns): add tracking preset (#1)")
             invoke.assert_called_once_with("publish", old=OLD_BODY, new=NEW_BODY, commit="merged")
+            github.side_effect = calls + [main]
+            invoke.return_value = {"healthy": False}
+            with self.assertRaisesRegex(RuntimeError, "Release verification failed"):
+                flow.ship()
 
     def test_rollback_uses_conditional_writes(self):
         with patch.dict(sys.modules, {"boto3": Mock(), "botocore": Mock(), "botocore.config": Mock()}):

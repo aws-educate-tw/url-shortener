@@ -163,10 +163,13 @@ def ship():
     merged = github(PULL + "/merge", {"sha": HEAD, "merge_method": "squash",
                     "commit_title": f"feat(campaigns): add tracking preset (#{number})",
                     "commit_message": ""}, "PUT")
-    if not merged["merged"] or github("/commits/main")["sha"] != merged["sha"] or contents(merged["sha"]) != new:
+    main = github("/commits/main")
+    if (not merged["merged"] or main["sha"] != merged["sha"] or contents(merged["sha"]) != new
+            or main["commit"]["tree"]["sha"] != github("/commits/" + HEAD)["commit"]["tree"]["sha"]):
         raise RuntimeError("Merge not verified")
     if not invoke("publish", old=old, new=new, commit=merged["sha"])["healthy"]:
         raise RuntimeError("Release verification failed")
+    return merged["sha"]
 
 
 if __name__ == "__main__":
@@ -174,7 +177,12 @@ if __name__ == "__main__":
         print("Verified open issue", linked_issue(EVENT["pull_request"]))
         sys.exit(0)
     try:
-        {"review": inspect, "ship": ship}[sys.argv[1]]()
+        if sys.argv[1] == "ship":
+            revision = ship()
+            with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                print("commit=" + revision, file=out)
+        else:
+            inspect()
     except Exception as error:
         print("Delivery stopped safely:", type(error).__name__, getattr(error, "code", ""))
         try:
