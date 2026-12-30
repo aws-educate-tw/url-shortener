@@ -97,6 +97,7 @@ def inspect():
         github(PULL + "/reviews", {"commit_id": HEAD, "event": "COMMENT", "comments": comments,
               "body": f"<!-- verified-review:{HEAD}:{BASE}:{result} -->\n**Independent review** · `{HEAD[:8]}`\n\n{label}\n\nAdvisory only."})
     allowed = result == "clear" and eligible(pr, files) and addition(contents(BASE), contents(HEAD))
+    current()
     invoke("status", state="checking" if allowed else result)
     if allowed:
         with open(os.environ["GITHUB_OUTPUT"], "a") as out:
