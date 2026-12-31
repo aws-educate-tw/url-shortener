@@ -6,10 +6,6 @@ data "archive_file" "delivery" {
     filename = "service.py"
   }
   source {
-    content  = file("${path.module}/../reviewer.py")
-    filename = "reviewer.py"
-  }
-  source {
     content  = file("${path.module}/../rules.py")
     filename = "rules.py"
   }

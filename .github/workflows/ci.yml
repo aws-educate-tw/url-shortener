@@ -102,3 +102,7 @@ jobs:
           for mod in src/*/*/go.mod; do
             (cd "$(dirname "$mod")" && go vet -mod=readonly ./... && go test -mod=readonly ./... && go build -mod=readonly ./...)
           done
+      - name: Check JSON formatting
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: git -c core.whitespace=blank-at-eol diff --check "$BASE" HEAD -- src/frontend/public/campaigns/presets.json

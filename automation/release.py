@@ -69,7 +69,7 @@ def publish():
             raise ValueError("Previous release is outside the current history")
         if base == revision:
             print(previous, "already published.")
-            return
+            return previous
         # A failed preset deployment can leave its merge in Git. A later build must
         # not silently include that change. Only the verified last addition may differ.
         baseline = "HEAD^" if os.getenv("VERIFIED_PRESET") == revision else "HEAD"
@@ -96,7 +96,11 @@ def publish():
     if release["draft"] or release["tag_name"] != tag or github("/git/ref/tags/" + tag)["object"]["sha"] != revision:
         raise RuntimeError("Release could not be verified")
     print("Published", release["html_url"])
+    return tag
 
 
 if __name__ == "__main__":
-    publish()
+    version = publish()
+    if version and os.getenv("GITHUB_OUTPUT"):
+        with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+            print("version=" + version, file=out)

@@ -1,16 +1,21 @@
 # Delivery for maintainers
 
 The build runs untrusted contributors' code with a read-only checkout and no deployment
-identity. After CI finishes, a workflow_run handler checks out only the matching main commit.
-It submits bounded public changes to Bedrock as text, verifies candidate comments in
-a second call, and posts a comment review against that exact head. The model has no
-tools. It cannot approve, push, publish, select a Slack channel or invoke AWS operations.
-An incomplete review needs a human. Review instructions live in the base branch's REVIEW.md.
+identity. After CI finishes, a workflow_run handler uses the matching main commit.
+A failed build pauses delivery without calling Bedrock. The handler checks the latest
+successful CI job and both revisions before reviewing up to 10 files, 400 changes
+and 32,000 patch bytes. A missing or truncated patch needs a human.
+The read-only job checks out the shared reviewer at a full commit SHA. The existing
+Lambda sends one redacted request through the Japan Claude Opus 5.5 profile.
+The workflow validates a complete, ordered result for every file. A refusal,
+truncated response or uncertain verdict cannot trigger approval. Review guidance
+comes from the base branch's REVIEW.md. Check the Actions summary for findings.
+Only the verdict passes to the separate job that can write a review or merge.
 
 ## Installation
 
-The AWS service is optional. Review requires a GitHub Actions OIDC provider, a regional
-Bedrock inference profile, an existing S3 frontend bucket and an existing Slack installation.
+The AWS service is optional. Review requires a GitHub Actions OIDC provider, the Japan
+Bedrock profile `jp.anthropic.claude-opus-5-5`, an existing S3 frontend bucket and an existing Slack installation.
 Provide private values for the variables in `terraform/main.tf`, including a dedicated
 AWS Secrets Manager secret with a `SLACK_BOT_TOKEN` JSON key and a previously authorized
 team, bot, channel and parent thread. Keep deployment inputs and plans outside the checkout.
@@ -43,9 +48,13 @@ Only a single validated addition to the existing campaign preset catalog from an
 author on a same-repository feature branch can ship unattended. CI must succeed on the
 same revision, the independent review must be clear, the base must be unchanged and
 GitHub must report a clean merge. The build checks the PR template and the open issue
-against the branch number. The ship job checks the current PR and issue again before merging.
-A label, manual reviewer request, change request,
-draft, fork or any extra file prevents automated release. Keep branch protection in place.
+against the branch number. The ship job checks the current PR and issue, submits an
+approval and verifies its bot identity and commit before merging.
+A label, review request, PR comment, human review, draft, fork or any extra file
+prevents automated release. Require one commit from the enrolled author and committer
+directly on the tested base. Any additional commit, including a repair,
+or a rewritten or restored branch needs a human. Keep branch protection in place.
+A manual merge does not publish the catalog.
 A commit-pinned squash merge runs before publication. The service compares the old catalog
 and uses S3 conditional writes, verifies the public response, and attempts to restore the
 prior content on failure. A rollback leaves Git history intact. Reconcile main with the
@@ -63,6 +72,11 @@ must pass. An automated preset merge follows a separate path because merges made
 the workflow token do not trigger another push build. It passes its verified merge
 commit to the same release job only after the tested tree matches and live checks pass.
 The job has repository contents access only. It has no deployment credentials.
+Deploy the delivery handler and the model policy together using the saved plan.
+The report job updates the original notification with the verified
+release link or flags pending publication. A successful live check alone never
+confirms a release. On a failed release, retry publication for the verified commit
+without uploading the catalog again.
 
 Use a scoped Conventional Commit for the squash title. The highest change since the
 last release wins. A breaking `!` or `BREAKING CHANGE` footer increments major, `feat`

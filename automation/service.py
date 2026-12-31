@@ -8,42 +8,36 @@ from urllib.request import Request, urlopen
 import boto3
 from botocore.config import Config
 
-from reviewer import review
 from rules import addition, catalog
 
 ENV = os.environ
 KEY = "campaigns/presets.json"
 STATES = {
-    "clear": "Review complete · human decision required",
-    "findings": "Verified findings · see inline comments",
+    "clear": "Review complete · maintainer decision required before merge",
+    "findings": "Review on hold · check the review summary before continuing",
     "partial": "Partial coverage · needs manual review",
-    "checking": "Review complete · waiting for the exact build",
-    "stopped": "Delivery stopped · check the workflow",
+    "stopped": "Delivery paused · check CI and the current base before continuing",
     "live": "Merged · deployed · production checks passed",
+    "released": "Production verified · source released",
+    "release_pending": "Production verified · check the Release job before retrying publication",
     "rolled_back": "Production check failed · previous catalog restored",
     "unhealthy": "Health check failed · check the release",
     "healthy": "Production health restored",
 }
 
 
-def ask(system, source, *, verify=False):
-    item = {"type": "integer"} if verify else {
-        "type": "object", "additionalProperties": False,
-        "properties": {"file": {"type": "integer"}, "line": {"type": "integer"}, "reason": {"type": "string"}},
-        "required": ["file", "line", "reason"],
-    }
-    schema = {"type": "object", "additionalProperties": False, "required": ["results"],
-              "properties": {"results": {"type": "array", "items": item}}}
-    output = {"textFormat": {"type": "json_schema", "structure": {
-        "jsonSchema": {"name": "review", "schema": json.dumps(schema)}}}}
-    client = boto3.client("bedrock-runtime", config=Config(read_timeout=110, retries={"max_attempts": 0}))
-    response = client.converse(modelId=ENV["MODEL"], system=[{"text": system}],
-                               messages=[{"role": "user", "content": [{"text": source}]}],
-                               inferenceConfig={"maxTokens": 1500}, outputConfig=output)
-    if response["stopReason"] != "end_turn":
-        raise ValueError("Incomplete review")
-    text = response["output"]["message"]["content"][0]["text"].strip()
-    return json.loads(text)["results"]
+def ask(request):
+    if (request["modelId"] != ENV["MODEL"] or len(json.dumps(request)) > 95000
+            or request["inferenceConfig"]["maxTokens"] > 6144):
+        raise ValueError("Unexpected review request")
+    client = boto3.client("bedrock-runtime", config=Config(read_timeout=145, retries={"max_attempts": 0}))
+    response = client.converse(modelId=ENV["MODEL"], system=request["system"], messages=request["messages"],
+                               inferenceConfig=request["inferenceConfig"], outputConfig=request["outputConfig"])
+    parts = response["output"]["message"]["content"]
+    for part in parts:
+        if "reasoningContent" in part:
+            part["reasoningContent"] = {}
+    return {"stopReason": response["stopReason"], "output": response["output"]}
 
 
 def slack(method, token, **params):
@@ -56,14 +50,20 @@ def slack(method, token, **params):
     return data
 
 
-def notify(state, number=0, sha=""):
+def notify(state, number=0, sha="", version=""):
     ssm = boto3.client("ssm")
     key = ENV["PREFIX"] + "/" + str(number)
     try:
         last = json.loads(ssm.get_parameter(Name=key)["Parameter"]["Value"])
     except ssm.exceptions.ParameterNotFound:
         last = {}
-    if last.get("sha") == sha and (last.get("state") == state or last.get("state") in ("live", "rolled_back") and number):
+    previous = last.get("state") if last.get("sha") == sha else None
+    if previous == state or number and previous in ("rolled_back", "released"):
+        return
+    if state in ("released", "release_pending"):
+        if previous not in ("live", "release_pending"):
+            raise ValueError("No matching live verification")
+    elif previous in ("live", "release_pending"):
         return
     if state == "healthy" and not last:
         return
@@ -75,6 +75,10 @@ def notify(state, number=0, sha=""):
     url = "https://github.com/" + ENV["REPOSITORY"]
     title = f"<{url}/pull/{number}|PR #{number}>   ·   `{sha[:8]}`" if number else "Production monitor"
     text = f"*URL Shortener*    {title}\n{STATES[state]}"
+    if state == "released":
+        text += f"   <{url}/releases/tag/{version}|{version}>"
+    elif state == "stopped":
+        text += f"   <{url}/pull/{number}/checks|Open checks>"
     post = dict(channel=ENV["CHANNEL"], text=text, unfurl_links=False, unfurl_media=False)
     if last.get("ts") and number:
         response = slack("chat.update", token, ts=last["ts"], **post)
@@ -128,12 +132,15 @@ def handler(event, context):
             not re.fullmatch("[0-9a-f]{40}", event["sha"])):
         raise ValueError("Bad request")
     if action == "review":
-        if not event["files"] or len(json.dumps(event)) > 95000:
-            raise ValueError("Oversize review")
-        return {"comments": review(event["files"], event["policy"], ask)}
+        return ask(event["request"])
     if action == "publish":
         return {"healthy": publish(event)}
-    if action == "status" and event["state"] in {"checking", "findings", "partial", "clear", "stopped"}:
-        notify(event["state"], event["number"], event["sha"])
+    if action == "status" and event["state"] in {
+        "findings", "partial", "clear", "stopped", "released", "release_pending"
+    }:
+        version = event.get("version", "")
+        if event["state"] == "released" and not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+            raise ValueError("Invalid release version")
+        notify(event["state"], event["number"], event["sha"], version)
         return {}
     raise ValueError("Unknown operation")

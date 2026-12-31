@@ -52,6 +52,12 @@ data "aws_secretsmanager_secret" "slack" {
 
 data "aws_bedrock_inference_profile" "review" {
   inference_profile_id = var.model
+  lifecycle {
+    postcondition {
+      condition     = alltrue([for m in self.models : can(regex("^arn:aws:bedrock:ap-northeast-[13]::", m.model_arn))])
+      error_message = "Review inference targets must stay in Tokyo or Osaka."
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "delivery" {
