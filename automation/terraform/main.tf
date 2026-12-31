@@ -44,7 +44,13 @@ variable "team" { type = string }
 variable "bot" { type = string }
 variable "channel" { type = string }
 variable "thread" { type = string }
-variable "model" { type = string }
+variable "model" {
+  type = string
+  validation {
+    condition     = var.model == "jp.anthropic.claude-opus-5-5"
+    error_message = "The shared reviewer requires Claude Opus 5.5 in Japan."
+  }
+}
 variable "existing_oidc_arn" {
   type    = string
   default = ""
