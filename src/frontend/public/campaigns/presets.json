@@ -1,5 +1,6 @@
 [
   {"name": "Newsletter", "source": "newsletter", "medium": "email"},
   {"name": "Printed poster", "source": "poster", "medium": "qr"},
-  {"name": "Community meetup", "source": "community", "medium": "event"}
+  {"name": "Community meetup", "source": "community", "medium": "event"},
+  {"name": "LinkedIn post", "source": "linkedin", "medium": "social"}
 ]
