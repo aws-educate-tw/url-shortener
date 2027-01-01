@@ -7,6 +7,7 @@ import { Link, Outlet, useMatch } from "react-router-dom";
 
 export default function DashboardLayout() {
   const dashboard = useMatch("/dashboard/:page");
+  if (useMatch("/")) return <Outlet />;
   const needsSignIn = dashboard && !getToken();
   return (
     <SidebarProvider>

@@ -98,6 +98,31 @@ for (const width of [320, 390, 1280]) {
       colorScheme: width === 390 ? "dark" : "light",
     });
 
+    test("the public home works without a private request", async ({ page }) => {
+      const requests = [];
+      page.on("request", (req) => {
+        if (/short-urls|auth\/|analytics\/query/.test(req.url())) requests.push(req.method());
+      });
+      await page.goto("/");
+      const title = page.getByRole("heading", { name: "Short links. Clear results." });
+      const signIn = page.getByRole("link", { name: "Sign in" });
+      const build = page.getByRole("link", { name: "Try Campaigns" });
+      const month = page.getByRole("button", { name: "30 days" });
+      await fits(page, title, signIn, build, month);
+      await checkTouchTargets(signIn, build, month);
+      await expect(page.getByText("1,280")).toBeVisible();
+      await month.focus();
+      await page.keyboard.press("Enter");
+      await expect(month).toHaveAttribute("aria-pressed", "true");
+      await fits(page, page.getByText("4,800"));
+      await build.click();
+      await expect(page.getByLabel("Destination URL")).toBeVisible();
+      await page.goBack();
+      await signIn.click();
+      await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
+      expect(requests).toEqual([]);
+    });
+
     test("Links keeps management and the create form reachable", async ({
       page,
     }) => {
@@ -354,14 +379,14 @@ test.describe("dashboard states", () => {
     isMobile: true,
   });
 
-  test("the home route asks for sign-in without querying private data", async ({
+  test("the Links route asks for sign-in without querying private data", async ({
     page,
   }) => {
     const requests = [];
     page.on("request", (req) => {
       if (req.url().includes("/short-urls")) requests.push(req.url());
     });
-    await page.goto("/");
+    await page.goto("/dashboard/links");
     await expect(page).toHaveURL("/dashboard/links");
     await expect(
       page.getByText("Sign in to view your dashboard.")

@@ -41,6 +41,20 @@ variable "subdomain_for_cloudfront" {
 }
 
 
+variable "frontend_hostname" {
+  type        = string
+  description = "Dashboard hostname for visits to the short domain root, without a scheme or path."
+
+  validation {
+    condition = (
+      length(var.frontend_hostname) <= 253 &&
+      can(regex("^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+[a-z]{2,63}$", var.frontend_hostname)) &&
+      var.frontend_hostname != lower(trimsuffix(local.cloudfront_alternate_domain_name, "."))
+    )
+    error_message = "Use a lowercase DNS hostname distinct from the short domain."
+  }
+}
+
 variable "api_gateway_origins" {
   description = "List of API Gateway domain names and their corresponding path patterns"
   type = list(object({

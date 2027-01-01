@@ -14,6 +14,18 @@ source code with [Semantic Versioning](https://semver.org/). The public contract
 link creation, redirects, expiry, campaign URL behavior and documented API responses.
 A source release does not imply that a hosted dashboard or API has been deployed.
 
+## Home page
+
+Visitors can preview a sample campaign and try the builder at the dashboard root.
+Members can sign in to manage links and view click reports.
+
+Publish the dashboard first. Set `frontend_hostname` in the redirect stack's private
+inputs to its exact DNS name, for example `app.example.org`. Review the plan before
+publishing the viewer function. Only GET and HEAD at the short domain root redirect
+to that HTTPS site. Query parameters are dropped and no click is recorded.
+Verify both the root redirect and an existing short code. To roll back, restore
+the previous function through Terraform before restoring the previous HTML.
+
 ## Campaign links
 
 Open **Campaigns** in the dashboard or visit `/campaigns/index.html` without signing in.
