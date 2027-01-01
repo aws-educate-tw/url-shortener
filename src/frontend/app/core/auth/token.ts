@@ -36,13 +36,11 @@ export function subscribeSession(notify: () => void) {
   };
 }
 
-export function dashboardView() {
-  if (window.location.pathname.replace(/\/$/, "") !== "/dashboard/analytics") return "links";
-  return new URLSearchParams(window.location.search).get("view") === "campaigns" ? "campaigns" : "analytics";
-}
-
 export function loginPath(expired = false) {
-  const params = new URLSearchParams({ view: dashboardView() });
+  const { pathname, search } = window.location;
+  const analytics = pathname.toLowerCase().replace(/\/$/, "") === "/dashboard/analytics";
+  const compare = new URLSearchParams(search).get("view") === "campaigns";
+  const params = new URLSearchParams({ view: analytics ? (compare ? "campaigns" : "analytics") : "links" });
   if (expired) params.set("expired", "1");
   return "/login?" + params;
 }
