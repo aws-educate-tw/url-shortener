@@ -24,6 +24,12 @@ runs in the browser without sending the destination to a server. Use **Copy & op
 and paste into **Create Link** to shorten it. Avoid signed URLs, where any change to the
 query string can invalidate the signature.
 
+Choose **Multiple channels** to preview and copy a tagged URL for each selected preset.
+Sign in and choose **Create links** to save short links with the campaign and channel
+in each note. Each result has its own **Copy link** and **Analytics** actions.
+Use **Retry remaining** before leaving or refreshing the page. The draft lives only
+in this tab. Anyone with a link can see the tags, so keep sensitive data out of them.
+
 Run `node --test src/frontend/tests/campaigns.test.mjs` for the link builder.
 The [dashboard build](src/frontend/README.md#deployment-s3--cloudfront) generates both
 HTML entry points. For a new bucket, set `FRONTEND_BUCKET` and `FRONTEND_ORIGIN` (an HTTPS

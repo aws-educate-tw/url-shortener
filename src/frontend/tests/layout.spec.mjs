@@ -36,7 +36,7 @@ test.beforeEach(async ({ page, baseURL }) => {
         json: { username: "Reader", email: "reader@example.org" },
       });
     }
-    if (url.pathname.endsWith("/short-urls")) {
+    if (url.pathname.endsWith("/short-urls") && request.method() === "GET") {
       return route.fulfill({ json: { data: [link] } });
     }
     if (url.pathname.endsWith("/analytics/query")) {
@@ -196,6 +196,65 @@ for (const width of [320, 390, 1280]) {
       ).toBeVisible();
     });
 
+    test("Campaigns retries only the unresolved channel with the same code", async ({ page }) => {
+      await signedIn(page);
+      const writes = [];
+      await page.route("**/short-urls", (route) => {
+        const data = route.request().postDataJSON();
+        writes.push(data);
+        if (writes.length === 2) return route.abort();
+        if (writes.length === 4) return route.fulfill({ status: 409, json: {} });
+        return route.fulfill({ status: 201, json: data });
+      });
+      await page.route("**/short-urls/*", (route) =>
+        route.fulfill({ json: { ...writes[1], code: writes[1].short_code } })
+      );
+      await openChannels(page);
+      const button = (name) => page.getByRole("button", { name, exact: true });
+      const create = button("Create 3 links");
+      const previews = await page.getByRole("region").locator("output").allTextContents();
+      expect(previews).toHaveLength(3);
+      for (const [i, href] of previews.entries()) {
+        const url = new URL(href);
+        expect(url.searchParams.getAll("utm_source")).toEqual([["newsletter", "linkedin", "poster"][i]]);
+        expect(url.searchParams.getAll("ref")).toEqual(["1", "2"]);
+        expect(url.searchParams.get("utm_medium")).toBe(["email", "social", "qr"][i]);
+        expect(url.searchParams.get("utm_campaign")).toBe("Spring & summer");
+        expect(url.hash).toBe("#agenda");
+      }
+      await fits(page, create, button("Newsletter"));
+      if (phone) await checkTouchTargets(create, button("Newsletter"));
+      expect(writes).toHaveLength(0);
+      await create.click({ clickCount: 2 });
+      const retry = button("Retry remaining");
+      await expect(retry).toBeEnabled();
+      expect(writes.map((row) => row.long_url)).toEqual(previews);
+      expect(new Set(writes.map((row) => row.short_code)).size).toBe(3);
+      await expect(button("Copy link")).toHaveCount(2);
+      await expect(page.getByLabel("Destination URL")).toBeDisabled();
+      const newsletter = page.getByRole("region", { name: "Newsletter" });
+      expect(writes[0].note).toBe("Spring & summer · Newsletter");
+      await newsletter.getByRole("button", { name: "Copy link" }).click();
+      await expect.poll(() => page.evaluate(() => window.copied)).toBe(
+        "https://" + writes[0].domain_name + "/" + writes[0].short_code
+      );
+      if (phone) await checkTouchTargets(retry);
+      await retry.click();
+      await expect(page.getByText("3 of 3 created")).toBeVisible();
+      expect(writes).toHaveLength(4);
+      expect(writes[3]).toEqual(writes[1]);
+      const channel = page.getByRole("region", { name: "LinkedIn post" });
+      const copy = channel.getByRole("button", { name: "Copy link" });
+      const report = channel.getByRole("link", { name: "Analytics" });
+      await fits(page, channel, copy, report);
+      if (phone) await checkTouchTargets(copy, report);
+      await copy.click();
+      await expect.poll(() => page.evaluate(() => window.copied)).toBe(
+        "https://" + writes[1].domain_name + "/" + writes[1].short_code
+      );
+      await expect(report).toHaveAttribute("href", "/dashboard/analytics?short_code=" + writes[1].short_code);
+    });
+
     test("Campaigns wraps long links and tags without losing the copy action", async ({
       page,
     }) => {
@@ -224,6 +283,42 @@ for (const width of [320, 390, 1280]) {
     });
   });
 }
+
+async function openChannels(page) {
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "Multiple channels" }).click();
+  await page.getByLabel("Destination URL").fill(link.long_url);
+  await page.getByLabel("Campaign name").fill("Spring & summer");
+  for (const name of ["Newsletter", "LinkedIn post", "Printed poster"]) {
+    await page.getByRole("button", { name }).click();
+  }
+}
+
+test("visitors can copy channel previews without private requests", async ({ page }) => {
+  const requests = [];
+  page.on("request", (req) => {
+    if (/short-urls|auth\/users/.test(req.url())) requests.push(req.method());
+  });
+  await openChannels(page);
+  await expect(page.getByRole("link", { name: "Sign in to create links" })).toBeVisible();
+  await page.getByRole("region", { name: "Newsletter" }).getByRole("button").click();
+  expect(await page.evaluate(() => window.copied)).toContain("utm_source=newsletter");
+  expect(requests).toEqual([]);
+});
+
+test("a taken alias is not a success and a denial stops the batch", async ({ page }) => {
+  await signedIn(page);
+  let writes = 0;
+  await page.route("**/short-urls", (route) =>
+    route.fulfill({ status: ++writes === 1 ? 409 : 403, json: {} })
+  );
+  await openChannels(page);
+  await page.getByRole("button", { name: "Create 3 links" }).click();
+  await expect(page.getByText(/Short code taken/)).toBeVisible();
+  await expect(page.getByRole("alert")).toContainText("Access denied");
+  await expect(page.getByText("0 of 3 created")).toBeVisible();
+  expect(writes).toBe(2);
+});
 
 test("a narrow viewport cannot replace the saved desktop layout", async ({
   page,

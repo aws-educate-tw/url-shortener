@@ -62,6 +62,14 @@ export const createShortUrl = async (
   return response.data;
 };
 
+export const getShortUrl = async (code: string, domain: string) => {
+  const response = await apiClient.get<Omit<ShortUrl, "short_code" | "domain"> & { code: string }>(
+    `/short-urls/${encodeURIComponent(code)}`,
+    { params: { domain } }
+  );
+  return response.data;
+};
+
 export const deleteShortUrl = async (
   code: string,
   domain?: string
