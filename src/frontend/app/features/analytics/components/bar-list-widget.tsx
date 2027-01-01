@@ -88,12 +88,13 @@ export function BarListWidget({
               width={100} // Fixed width for labels
               interval={0} // Force all labels to show
               tickFormatter={(value) => {
-                // Decode URL encoded values (e.g. City names)
+                let label = value;
                 try {
-                  return decodeURIComponent(value);
+                  label = decodeURIComponent(value);
                 } catch {
-                  return value;
+                  // Keep the original label when it is not URL encoded.
                 }
+                return label.length > 10 ? label.slice(0, 9) + "…" : label;
               }}
             />
             <XAxis dataKey="value" type="number" hide />

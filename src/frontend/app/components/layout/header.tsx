@@ -34,8 +34,8 @@ export function Header() {
   };
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-2 border-b px-4">
-      <SidebarTrigger className="md:hidden" />
+    <header className="flex h-16 shrink-0 items-center gap-2 border-b px-2 md:px-4">
+      <SidebarTrigger className="h-11 w-11 md:hidden" />
       <div className="flex min-w-0 flex-1 items-center gap-4">
         <div className="relative w-full max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
@@ -46,7 +46,7 @@ export function Header() {
           />
         </div>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-2 md:gap-4">
         <ModeToggle />
         {!signedIn || !user ? (
           <Button asChild variant="outline" size="sm">

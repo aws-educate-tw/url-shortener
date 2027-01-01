@@ -26,7 +26,7 @@ and charts. Name the reference in the PR. Start from its layout and controls.
   [DashboardLayout](app/components/layout/dashboard-layout.tsx). The layout supplies
   navigation, the header and the theme switcher. Login is the only standalone route.
   Use React Router `Link` for app navigation and anchors for external destinations.
-- Follow the existing page rhythm. Start with `flex flex-col gap-4 p-4 md:p-8`,
+- Follow the existing page rhythm. Start with `flex flex-col gap-4 pt-4 md:p-8`,
   an `h2` using `text-2xl font-bold tracking-tight` and a short
   `text-muted-foreground` description. Account for outer layout padding on mobile.
   Wrap filters and actions before they can push the page wider than the viewport.
@@ -42,15 +42,34 @@ and charts. Name the reference in the PR. Start from its layout and controls.
   data. Design loading, empty, error and success states. Keep destinations and
   tokens out of logs, screenshots and navigation URLs. Use synthetic fixtures.
 
+### Mobile-first
+
+- Design the base layout at 320 px. Use the dashboard's existing side padding.
+  Add columns and desktop controls only when the available width allows it.
+  Check 390 px and 1280 px with the sidebar in its default state.
+- Keep primary actions and menus within reach without horizontal scrolling.
+  Use 44 px touch targets for primary actions. Give long URLs, notes and tags
+  room to wrap or truncate them with a way to inspect the original.
+- Let dialogs and popovers scroll vertically on short screens. Check the final
+  action with the keyboard open on a phone when possible. Stack charts and
+  preserve the saved desktop layout when the window narrows.
+- Extend the [browser tests](tests/layout.spec.mjs) for new dashboard flows.
+  Check the page and its contents. Hiding overflow on the page can hide a
+  missing action or a clipped table column.
+
 ### Checks before review
 
 Run `pnpm lint`, `node --test tests/campaigns.test.mjs`, `pnpm typecheck` and
-`pnpm build` from this directory. CI runs the same commands.
+`pnpm build` from this directory. Install the Chromium headless shell once with
+`pnpm exec playwright install --only-shell chromium`. Run `pnpm test:layout`
+after each build. The suite serves the built app on loopback and uses synthetic
+API responses and a test clipboard. CI installs the Linux dependencies too.
 
 | Check | What it covers |
 | --- | --- |
 | [UI tests](tests/ui-policy.test.mjs) | Public assets can include data, fonts and images. HTML, scripts and stylesheets cannot live in `public/`. App code uses TypeScript. Dashboard pages share the registered layout. |
 | [ESLint](eslint.config.mjs) | Feature and layout code uses shared controls, router links for local paths and semantic colors. Literal colors, local stylesheets and direct Radix imports are checked. Hidden inputs, chart variables and the existing grid styles are supported. |
+| Playwright | CI blocks on overflow or unreachable actions at 320, 390 and 1280 px. Check Links dialogs, Analytics filters, dates and layout persistence, and Campaigns preview and copy. |
 | Visual review | Compare the change with its reference at 375 px and 1280 px in light and dark mode. Check navigation, headings, spacing, action hierarchy, keyboard focus, long content and relevant UI states. Record the results and any gaps in the PR. |
 
 Lint can check literal JSX. Review computed classes and the rendered result in the

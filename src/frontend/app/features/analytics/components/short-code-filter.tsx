@@ -36,15 +36,21 @@ export function ShortCodeFilter({
       value={value || "all"}
       onValueChange={(val) => onChange(val === "all" ? undefined : val)}
     >
-      <SelectTrigger className={className}>
-        <SelectValue placeholder="Filter by Short Code" />
+      <SelectTrigger id="short_code" className={className}>
+        <SelectValue>{value || "All Links"}</SelectValue>
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="w-[var(--radix-select-trigger-width)]">
         <SelectItem value="all">All Links</SelectItem>
         {data?.data.map((url) => (
-          <SelectItem key={url.short_code} value={url.short_code}>
-            <span className="font-medium">{url.short_code}</span>
-            <span className="ml-2 text-muted-foreground text-xs truncate max-w-[200px] inline-block align-bottom">
+          <SelectItem
+            key={url.short_code}
+            value={url.short_code}
+            className="[&>span]:min-w-0"
+          >
+            <span className="block font-medium [overflow-wrap:anywhere]">
+              {url.short_code}
+            </span>
+            <span className="block truncate text-xs text-muted-foreground">
               {url.note || url.long_url}
             </span>
           </SelectItem>

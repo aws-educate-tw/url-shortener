@@ -41,13 +41,13 @@ export function TableWidget({
         {description && <CardDescription>{description}</CardDescription>}
       </CardHeader>
       <CardContent className="flex-1 overflow-auto">
-        <Table>
+        <Table className="table-fixed">
           <TableHeader>
             <TableRow>
               {columns.map((col) => (
                 <TableHead
                   key={col.key}
-                  className={col.align === "right" ? "text-right" : ""}
+                  className={col.align === "right" ? "w-20 px-2 text-right" : "px-2"}
                 >
                   {col.label}
                 </TableHead>
@@ -60,7 +60,7 @@ export function TableWidget({
                 {columns.map((col) => (
                   <TableCell
                     key={col.key}
-                    className={col.align === "right" ? "text-right" : ""}
+                    className={col.align === "right" ? "w-20 px-2 text-right" : "px-2"}
                   >
                     {col.render ? col.render(row[col.key], row) : row[col.key]}
                   </TableCell>

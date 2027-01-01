@@ -47,7 +47,7 @@ export function AppSidebar() {
           <span className="font-bold group-data-[collapsible=icon]:hidden">
             App
           </span>
-          <SidebarTrigger className="ml-auto" />
+          <SidebarTrigger className="ml-auto h-11 w-11 md:h-7 md:w-7" />
         </div>
       </SidebarHeader>
       <SidebarContent>
@@ -59,6 +59,7 @@ export function AppSidebar() {
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     asChild
+                    className="h-11 md:h-8"
                     tooltip={item.title}
                     isActive={currentPath === item.url}
                   >

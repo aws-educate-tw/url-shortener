@@ -117,10 +117,10 @@ export default function CampaignsRoute() {
         onSubmit={handleSubmit(() => copy(true))}
       >
         <Card className="min-w-0 lg:col-span-3">
-          <CardHeader>
+          <CardHeader className="p-4 md:p-6">
             <CardTitle className="text-lg">Campaign details</CardTitle>
           </CardHeader>
-          <CardContent className="grid gap-5">
+          <CardContent className="grid gap-4 px-4 pb-4 md:gap-5 md:px-6 md:pb-6">
             <div className="grid gap-2">
               <Label htmlFor="destination">Destination URL</Label>
               <Input
@@ -177,7 +177,7 @@ export default function CampaignsRoute() {
                 </Select>
               )}
             </div>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
                 <Label htmlFor="source">Source</Label>
                 <Input
@@ -215,13 +215,13 @@ export default function CampaignsRoute() {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="group -ml-3"
+                  className="group -ml-3 h-11 md:h-9"
                 >
                   Optional tags
                   <ChevronDown className="group-data-[state=open]:rotate-180" />
                 </Button>
               </CollapsibleTrigger>
-              <CollapsibleContent className="grid grid-cols-2 gap-4 pt-3">
+              <CollapsibleContent className="grid gap-4 pt-3 sm:grid-cols-2">
                 <div className="grid gap-2">
                   <Label htmlFor="term">Term</Label>
                   <Input
@@ -246,12 +246,13 @@ export default function CampaignsRoute() {
         </Card>
 
         <Card className="min-w-0 lg:col-span-2">
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-4">
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 md:px-6 md:pt-6">
             <CardTitle className="text-lg">Link preview</CardTitle>
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="h-11 md:h-9"
               disabled={!ready}
               onClick={() => copy(false)}
             >
@@ -259,7 +260,7 @@ export default function CampaignsRoute() {
               Copy URL
             </Button>
           </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4">
+          <CardContent className="grid grid-cols-1 gap-4 px-4 pb-4 md:px-6 md:pb-6">
             <div className="flex min-w-0 items-start gap-2 rounded-md bg-muted p-3 text-sm">
               <Link2 className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
               <output className="max-h-40 select-all overflow-y-auto [overflow-wrap:anywhere]">
@@ -277,7 +278,7 @@ export default function CampaignsRoute() {
                   <Badge
                     key={name}
                     variant="secondary"
-                    className="[overflow-wrap:anywhere]"
+                    className="max-w-full rounded-md [overflow-wrap:anywhere]"
                   >
                     {name} · {value.trim()}
                   </Badge>
@@ -285,7 +286,7 @@ export default function CampaignsRoute() {
               </div>
             )}
             <Separator />
-            <Button type="submit" disabled={!ready}>
+            <Button type="submit" className="h-11 md:h-10" disabled={!ready}>
               Copy &amp; open Links
               <ArrowRight />
             </Button>

@@ -21,7 +21,8 @@ For a regression, add a failing test, fix the behavior and record the passing ch
 
 - Before UI work, read the [frontend standards](src/frontend/README.md#frontend-standards)
   and open the closest existing screen. Reuse the React Router layout, shadcn/ui controls
-  and Tailwind tokens. Run `pnpm lint` and record the visual checks in the PR.
+  and Tailwind tokens. Start with the mobile layout at 320 px. Run `pnpm lint`,
+  build the app and run `pnpm test:layout`. Record the visual checks in the PR.
   Keep only the preset catalog in `src/frontend/public/campaigns`. Build previews locally
   and preserve unrelated query values and fragments.
 - `src/url_service` and `src/redirect_service` contain separate Go Lambda modules.
@@ -65,7 +66,7 @@ Run the public-file scan **before pushing**. CI cannot undo publication. The req
 | Public files | `check_public.py` scans the index and new revisions for private paths and credential patterns | Identifiers, logs, PR text and screenshots |
 | Serverless billing | `lint_terraform.py` checks resources, module sources and versions, DynamoDB billing and Lambda capacity | Module internals, idle costs and billing units |
 | Infrastructure | `lint_terraform.py` checks S3 flags and default tags. Terraform checks formatting and validates changed stacks | IAM, state boundaries and saved plan before apply |
-| Dashboard | `pnpm lint` checks public files, route placement, shared controls and literal colors | Compare desktop and mobile with the reference screen in both themes, including focus and overflow |
+| Dashboard | `pnpm lint` checks UI conventions. `pnpm test:layout` checks mobile and desktop interactions in Chromium | Compare desktop and mobile with the reference screen in both themes, including focus and overflow |
 | Application | Typecheck, campaign tests, gofmt, vet, Go tests and both builds | Existing patterns, simplicity, dependencies and data handling |
 | Releases | Delivery tests in CI. Independent workflow checks revision, CI result, review and single-preset diff | Decide on every other change, including code, policy and infrastructure |
 
@@ -87,6 +88,7 @@ for mod in src/*/*/go.mod; do
   (cd "$(dirname "$mod")" && go vet -mod=readonly ./... && go test -mod=readonly ./... && go build -mod=readonly ./...) || exit 1
 done
 (cd src/frontend && set -a && . ./.env.example && set +a && pnpm install --ignore-scripts --frozen-lockfile && pnpm lint && node --test tests/campaigns.test.mjs && pnpm typecheck && pnpm build)
+(cd src/frontend && pnpm exec playwright install --only-shell chromium && pnpm test:layout)
 ```
 
 Format any listed Go files. For changed stacks use a clean checkout and run

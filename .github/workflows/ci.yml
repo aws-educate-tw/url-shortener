@@ -94,6 +94,11 @@ jobs:
           grep -Fq 'data-sidebar="sidebar"' build/client/campaigns/index.html
           grep -Fq "script-src 'self' 'sha256-" build/client/campaigns/index.html
           cmp public/campaigns/presets.json build/client/campaigns/presets.json
+      - name: Check phone and desktop layouts
+        working-directory: src/frontend
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm test:layout
       - name: Go services
         run: |
           unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)
