@@ -40,7 +40,9 @@ export function LoginForm() {
     onSuccess: (data) => {
       queryClient.clear();
       setToken(data.access_token);
-      navigate("/dashboard/links", { replace: true });
+      const view = params.get("view");
+      const page = view === "links" || view === "analytics" ? view : "home";
+      navigate("/dashboard/" + page, { replace: true });
     },
     onError: () => {
       setError("Login failed. Check your credentials and try again.");

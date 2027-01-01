@@ -644,3 +644,80 @@ test("campaign comparison never substitutes zero for failed requests", async ({ 
   await refresh.click();
   await expect(page.getByText("4", { exact: true })).toBeVisible();
 });
+
+for (const width of [320, 390, 1280]) {
+  test("Home totals, recent work and safe retries at " + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: width === 320 ? 480 : 800 });
+    await signedIn(page);
+    const writes = [], queries = [];
+    const rows = Array.from({ length: 250 }, (_, i) => ({ ...link, short_code: "item-" + i }));
+    rows[249] = { ...campaignLink("latest", "newsletter", "email", "/new", "Spring".repeat(20)), created_at: "2026-06-01" };
+    await page.route("**/short-urls?*", route => {
+      const start = Number(new URL(route.request().url()).searchParams.get("next_token"));
+      return route.fulfill({ json: { data: rows.slice(start, start + 100), next_last_evaluated_key: start < 200 ? String(start + 100) : null } });
+    });
+    await page.route("**/analytics/query", route => {
+      queries.push(route.request().postDataJSON().queries[0]);
+      const data = rows.map(row => ({ short_code: row.short_code, clicks: row.short_code === "latest" ? 750 : 1 }));
+      return route.fulfill({ json: { data: [...data, { short_code: "deleted", clicks: 1 }] } });
+    });
+    await page.route("**/short-urls", route => {
+      writes.push(route.request().postDataJSON());
+      return route.fulfill({ status: writes.length === 1 ? 503 : 409, json: {} });
+    });
+    await page.route("**/short-urls/*", route => route.fulfill({ json: { ...link, code: writes[0].short_code } }));
+    await page.goto("/");
+    await expect(page).toHaveURL("/dashboard/home");
+    const input = page.getByLabel("Destination URL");
+    const shorten = page.getByRole("button", { name: "Shorten link" });
+    await expect(shorten).toBeInViewport({ ratio: 1 });
+    await expect(page.getByText("250", { exact: true })).toBeVisible();
+    await expect(page.getByText("1,000")).toBeVisible();
+    await expect(page.getByText("750 · 75%")).toBeVisible();
+    await expect(page.getByText("250 · 25%")).toBeVisible();
+    await expect(page.getByRole("link", { name: /Spring/ })).toHaveAttribute("href", "/dashboard/analytics?view=campaigns&short_code=latest");
+    await fits(page, input, shorten, page.getByText("latest", { exact: true }));
+    await input.fill(link.long_url);
+    await shorten.evaluate(button => { button.click(); button.click(); });
+    await expect(page.getByText(/Could not confirm/)).toBeVisible();
+    expect(writes).toHaveLength(1);
+    await shorten.click();
+    expect(writes[1]).toEqual({ ...writes[0], long_url: link.long_url });
+    const copy = page.getByRole("button", { name: "Copy", exact: true });
+    await checkTouchTargets(shorten, copy);
+    await copy.click();
+    await expect.poll(() => page.evaluate(() => window.copied)).toBe("https://" + link.domain + "/" + writes[0].short_code);
+    await page.getByRole("link", { name: /Campaigns 1/ }).click();
+    await expect(page.getByRole("heading", { name: "Campaigns", exact: true })).toBeVisible();
+    if (width < 768) await page.getByRole("button", { name: "Toggle Sidebar" }).click();
+    await page.getByRole("link", { name: "Home", exact: true }).click();
+    await expect(page).toHaveURL("/dashboard/home");
+    await expect(shorten).toBeVisible();
+    expect(queries).toHaveLength(1);
+    expect(queries[0]).toMatchObject({ view: { type: "PIE" }, group_by: ["short_code"] });
+  });
+}
+
+test("Home keeps totals independent of missing pages and rejects denied access", async ({ page }) => {
+  await page.goto("/dashboard/home");
+  await expect(page).toHaveURL("/login?view=home");
+  await signedIn(page);
+  const state = await campaignData(page);
+  state.failPage = true;
+  await page.goto("/dashboard/home");
+  await expect(page.getByText("Links unavailable.").first()).toBeVisible();
+  await expect(page.getByText("504")).toBeVisible();
+  const refresh = page.getByRole("button", { name: "Refresh" });
+  state.failPage = false;
+  state.failClicks = true;
+  await refresh.click();
+  await expect(page.getByRole("alert")).toContainText("Refresh failed");
+  await expect(page.getByText("504")).toBeVisible();
+  await page.route("**/analytics/query", route => route.fulfill({ json: { data: null } }));
+  await refresh.click();
+  await expect(page.getByText(/No clicks recorded/)).toBeVisible();
+  await page.route("**/analytics/query", route => route.fulfill({ status: 403, json: {} }));
+  await refresh.click();
+  await expect(page.getByRole("alert")).toContainText("Access denied");
+  await expect(page.getByText(/No clicks recorded/)).toHaveCount(0);
+});
