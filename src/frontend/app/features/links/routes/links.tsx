@@ -93,7 +93,9 @@ const editLinkSchema = z.object({
 type CreateLinkFormValues = z.infer<typeof createLinkSchema>;
 type EditLinkFormValues = z.infer<typeof editLinkSchema>;
 
-const DOMAINS = [{ value: env.VITE_SHORT_DOMAIN, label: env.VITE_SHORT_DOMAIN }];
+const DOMAINS = [
+  { value: env.VITE_SHORT_DOMAIN, label: env.VITE_SHORT_DOMAIN },
+];
 
 export default function LinksRoute() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -107,7 +109,7 @@ export default function LinksRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["links", selectedDomain],
     queryFn: () => listShortUrls(selectedDomain),
   });
@@ -124,16 +126,18 @@ export default function LinksRoute() {
         <ToastContent
           t={t}
           title="Success"
-          icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+          icon={<CheckCircle className="h-5 w-5 text-success" />}
         >
           <div className="flex flex-col gap-2">
             <p>Link created successfully</p>
-            <div className="flex gap-2">
-              <CopyButton textToCopy={shortUrl}>Copy Link</CopyButton>
+            <div className="flex flex-wrap gap-2">
+              <CopyButton className="h-11 md:h-7" textToCopy={shortUrl}>
+                Copy Link
+              </CopyButton>
               <Button
                 variant="outline"
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="h-11 px-2 text-xs md:h-7"
                 onClick={() => window.open(shortUrl, "_blank")}
               >
                 <ExternalLink className="mr-1 h-3 w-3" />
@@ -176,7 +180,7 @@ export default function LinksRoute() {
         <ToastContent
           t={t}
           title="Success"
-          icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+          icon={<CheckCircle className="h-5 w-5 text-success" />}
         >
           Link updated successfully
         </ToastContent>
@@ -207,7 +211,7 @@ export default function LinksRoute() {
         <ToastContent
           t={t}
           title="Success"
-          icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+          icon={<CheckCircle className="h-5 w-5 text-success" />}
         >
           Link deleted successfully
         </ToastContent>
@@ -246,12 +250,6 @@ export default function LinksRoute() {
     },
   });
 
-  // Reset edit form when editingLink changes
-  if (editingLink && !isEditOpen) {
-    // This logic is flawed because it will run on every render if editingLink is set but dialog is closed (which shouldn't happen ideally but...)
-    // Better to use useEffect or reset in the onClick handler
-  }
-
   const onSubmit = (values: CreateLinkFormValues) => {
     createMutation.mutate(values);
   };
@@ -266,26 +264,29 @@ export default function LinksRoute() {
     }
   };
 
-  const copyToClipboard = (text: string) => {
-    navigator.clipboard.writeText(text);
+  const copyToClipboard = async (text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      toast.error(
+        "Could not copy the link. Copy it from the link text instead."
+      );
+      return;
+    }
     toast.custom((t) => (
       <ToastContent
         t={t}
         title="Success"
-        icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle className="h-5 w-5 text-success" />}
       >
         Copied to clipboard
       </ToastContent>
     ));
   };
 
-  if (isError) {
-    return <div>Error loading links</div>;
-  }
-
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-8">
-      <div className="flex items-center justify-between">
+    <div className="flex flex-col gap-4 pt-4 md:p-8">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Links</h2>
           <p className="text-muted-foreground">
@@ -294,7 +295,10 @@ export default function LinksRoute() {
         </div>
         <div className="flex items-center gap-2">
           <Select value={selectedDomain} onValueChange={setSelectedDomain}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger
+              aria-label="Domain"
+              className="h-11 min-w-0 flex-1 md:h-10 lg:w-[180px] lg:flex-none"
+            >
               <SelectValue placeholder="Select domain" />
             </SelectTrigger>
             <SelectContent>
@@ -307,12 +311,12 @@ export default function LinksRoute() {
           </Select>
           <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
             <DialogTrigger asChild>
-              <Button>
-                <Plus className="mr-2 h-4 w-4" />
+              <Button className="h-11 shrink-0 md:h-10">
+                <Plus className="h-4 w-4" />
                 Create Link
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg p-4 sm:max-w-[425px] sm:p-6">
               <DialogHeader>
                 <DialogTitle>Create Link</DialogTitle>
                 <DialogDescription>
@@ -327,6 +331,8 @@ export default function LinksRoute() {
                   <Label htmlFor="long_url">Destination URL</Label>
                   <Input
                     id="long_url"
+                    inputMode="url"
+                    autoCapitalize="none"
                     placeholder="https://example.com/long-url"
                     {...form.register("long_url")}
                   />
@@ -346,7 +352,7 @@ export default function LinksRoute() {
                         onValueChange={field.onChange}
                         value={field.value}
                       >
-                        <SelectTrigger>
+                        <SelectTrigger id="domain_name">
                           <SelectValue placeholder="Select domain" />
                         </SelectTrigger>
                         <SelectContent>
@@ -369,6 +375,8 @@ export default function LinksRoute() {
                   <Label htmlFor="short_code">Custom Alias (Optional)</Label>
                   <Input
                     id="short_code"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     placeholder="my-link"
                     {...form.register("short_code")}
                   />
@@ -382,7 +390,11 @@ export default function LinksRoute() {
                   />
                 </div>
                 <DialogFooter>
-                  <Button type="submit" loading={createMutation.isPending}>
+                  <Button
+                    type="submit"
+                    className="h-11 md:h-10"
+                    loading={createMutation.isPending}
+                  >
                     Create
                   </Button>
                 </DialogFooter>
@@ -391,7 +403,7 @@ export default function LinksRoute() {
           </Dialog>
 
           <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg p-4 sm:max-w-[425px] sm:p-6">
               <DialogHeader>
                 <DialogTitle>Edit Link</DialogTitle>
                 <DialogDescription>
@@ -406,6 +418,8 @@ export default function LinksRoute() {
                   <Label htmlFor="edit_long_url">Destination URL</Label>
                   <Input
                     id="edit_long_url"
+                    inputMode="url"
+                    autoCapitalize="none"
                     placeholder="https://example.com/long-url"
                     {...editForm.register("long_url")}
                   />
@@ -424,7 +438,11 @@ export default function LinksRoute() {
                   />
                 </div>
                 <DialogFooter>
-                  <Button type="submit" loading={updateMutation.isPending}>
+                  <Button
+                    type="submit"
+                    className="h-11 md:h-10"
+                    loading={updateMutation.isPending}
+                  >
                     Update
                   </Button>
                 </DialogFooter>
@@ -433,13 +451,13 @@ export default function LinksRoute() {
           </Dialog>
 
           <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-            <AlertDialogContent>
+            <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto rounded-lg">
               <AlertDialogHeader>
                 <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
                 <AlertDialogDescription>
                   This action cannot be undone. This will permanently delete the
                   short URL{" "}
-                  <span className="font-medium text-foreground">
+                  <span className="font-medium text-foreground [overflow-wrap:anywhere]">
                     {deletingLink?.short_code}
                   </span>{" "}
                   and remove it from our servers.
@@ -467,42 +485,37 @@ export default function LinksRoute() {
       </div>
 
       <div className="rounded-md border">
-        <Table>
-          <TableHeader>
+        <Table className="table-fixed">
+          <TableHeader className="hidden xl:table-header-group">
             <TableRow>
               <TableHead>Short Link</TableHead>
               <TableHead>Destination</TableHead>
               <TableHead>Note</TableHead>
-              <TableHead>Clicks</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Created</TableHead>
-              <TableHead className="w-[50px]"></TableHead>
+              <TableHead className="w-24">Clicks</TableHead>
+              <TableHead className="w-28">Status</TableHead>
+              <TableHead className="w-32">Created</TableHead>
+              <TableHead className="w-16">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isLoading ? (
+            {isError ? (
+              <TableRow>
+                <TableCell colSpan={7} className="text-center">
+                  <p role="alert" className="mb-2 text-muted-foreground">
+                    Could not load links.
+                  </p>
+                  <Button variant="outline" onClick={() => refetch()}>
+                    Try again
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ) : isLoading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  <TableCell>
-                    <Skeleton className="h-4 w-[150px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-[200px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-[100px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-[50px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-[80px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-4 w-[100px]" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-8 w-8 rounded-full" />
+                  <TableCell colSpan={7}>
+                    <Skeleton className="h-10 w-full" />
                   </TableCell>
                 </TableRow>
               ))
@@ -516,48 +529,61 @@ export default function LinksRoute() {
               data?.data?.map((link) => {
                 const shortUrl = `https://${link.domain}/${link.short_code}`;
                 return (
-                  <TableRow key={link.short_code}>
-                    <TableCell className="font-medium">
+                  <TableRow
+                    key={link.short_code}
+                    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2 p-3 xl:table-row xl:p-0"
+                  >
+                    <TableCell className="col-span-2 min-w-0 p-0 font-medium xl:p-4">
                       <div className="flex items-center gap-2">
                         <a
                           href={shortUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="hover:underline"
+                          className="min-w-0 flex-1 hover:underline [overflow-wrap:anywhere] xl:truncate"
+                          title={link.short_code}
                         >
                           {link.short_code}
                         </a>
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6"
+                          aria-label="Copy short link"
+                          className="h-11 w-11 shrink-0 xl:h-8 xl:w-8"
                           onClick={() => copyToClipboard(shortUrl)}
                         >
-                          <Copy className="h-3 w-3" />
+                          <Copy className="h-4 w-4" />
                         </Button>
                       </div>
-                      <div className="text-xs text-muted-foreground truncate max-w-[200px]">
-                        {shortUrl}
+                      <div className="truncate text-xs text-muted-foreground">
+                        <span className="xl:hidden">{link.domain}</span>
+                        <span className="hidden xl:inline">{shortUrl}</span>
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="col-span-3 min-w-0 p-0 xl:p-4">
                       <div
-                        className="truncate max-w-[300px]"
+                        className="line-clamp-2 [overflow-wrap:anywhere] xl:block xl:truncate"
                         title={link.long_url}
                       >
                         {link.long_url}
                       </div>
                     </TableCell>
-                    <TableCell>
-                      <div
-                        className="truncate max-w-[200px] text-muted-foreground"
-                        title={link.note}
-                      >
-                        {link.note || "-"}
-                      </div>
+                    <TableCell className="col-span-3 min-w-0 p-0 xl:p-4">
+                      {link.note ? (
+                        <div
+                          className="truncate text-muted-foreground"
+                          title={link.note}
+                        >
+                          {link.note}
+                        </div>
+                      ) : (
+                        <span className="hidden xl:inline">-</span>
+                      )}
                     </TableCell>
-                    <TableCell>{link.click_count || 0}</TableCell>
-                    <TableCell>
+                    <TableCell className="p-0 xl:p-4">
+                      {link.click_count || 0}
+                      <span className="xl:hidden"> clicks</span>
+                    </TableCell>
+                    <TableCell className="p-0 xl:p-4">
                       <Badge
                         variant={
                           link.is_active !== false ? "default" : "secondary"
@@ -566,18 +592,24 @@ export default function LinksRoute() {
                         {link.is_active !== false ? "Active" : "Inactive"}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="p-0 text-xs text-muted-foreground xl:p-4 xl:text-sm xl:text-foreground">
                       {new Date(link.created_at).toLocaleDateString()}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="col-start-3 row-start-1 self-start justify-self-end p-0 xl:p-4">
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                          <Button variant="ghost" className="h-8 w-8 p-0">
+                          <Button
+                            variant="ghost"
+                            className="h-11 w-11 p-0 xl:h-8 xl:w-8"
+                          >
                             <span className="sr-only">Open menu</span>
                             <MoreHorizontal className="h-4 w-4" />
                           </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
+                        <DropdownMenuContent
+                          align="end"
+                          className="[&_[role=menuitem]]:min-h-11 md:[&_[role=menuitem]]:min-h-0"
+                        >
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
                           <DropdownMenuItem
                             onClick={() => copyToClipboard(shortUrl)}

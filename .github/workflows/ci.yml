@@ -86,12 +86,19 @@ jobs:
           npm install --global pnpm@10.25.0 --ignore-scripts
           pnpm install --ignore-scripts --frozen-lockfile
           pnpm lint
-          if [ -f tests/campaigns.test.mjs ]; then
-            node --test tests/campaigns.test.mjs
-            node --check public/campaigns/builder.mjs
-          fi
+          node --test tests/campaigns.test.mjs
           pnpm typecheck
           pnpm build
+          test -s build/client/index.html
+          head -c 65000 build/client/campaigns/index.html | grep -F 'id="campaign-form"' >/dev/null
+          grep -Fq 'data-sidebar="sidebar"' build/client/campaigns/index.html
+          grep -Fq "script-src 'self' 'sha256-" build/client/campaigns/index.html
+          cmp public/campaigns/presets.json build/client/campaigns/presets.json
+      - name: Check phone and desktop layouts
+        working-directory: src/frontend
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm test:layout
       - name: Go services
         run: |
           unformatted=$(git ls-files -z '*.go' | xargs -0 gofmt -l)

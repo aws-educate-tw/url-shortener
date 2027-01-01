@@ -78,16 +78,20 @@ export function AnalyticsFilters({
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-80" align="start">
-        <div className="grid gap-4">
+      <PopoverContent
+        className="max-h-[var(--radix-popover-content-available-height)] w-80 max-w-[calc(100vw-1rem)] overflow-y-auto"
+        align="start"
+        collisionPadding={8}
+      >
+        <div className="grid grid-cols-1 gap-4">
           <div className="space-y-2">
             <h4 className="font-medium leading-none">Analytics Filters</h4>
             <p className="text-sm text-muted-foreground">
               Filter data by domain and short link.
             </p>
           </div>
-          <div className="grid gap-2">
-            <div className="grid gap-1">
+          <div className="grid grid-cols-1 gap-2">
+            <div className="grid grid-cols-1 gap-1">
               <Label htmlFor="domain">Domain</Label>
               <Select
                 value={localDomain}
@@ -100,11 +104,13 @@ export function AnalyticsFilters({
                   <SelectValue placeholder="Select domain" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={env.VITE_SHORT_DOMAIN}>{env.VITE_SHORT_DOMAIN}</SelectItem>
+                  <SelectItem value={env.VITE_SHORT_DOMAIN}>
+                    {env.VITE_SHORT_DOMAIN}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1">
+            <div className="grid grid-cols-1 gap-1">
               <Label htmlFor="short_code">Short Code</Label>
               <ShortCodeFilter
                 value={localShortCode}
@@ -115,10 +121,15 @@ export function AnalyticsFilters({
           </div>
           <Separator />
           <div className="flex justify-between">
-            <Button variant="ghost" size="sm" onClick={handleClear}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-11 md:h-9"
+              onClick={handleClear}
+            >
               Clear
             </Button>
-            <Button size="sm" onClick={handleApply}>
+            <Button size="sm" className="h-11 md:h-9" onClick={handleApply}>
               Apply
             </Button>
           </div>

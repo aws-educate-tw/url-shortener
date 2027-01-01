@@ -69,7 +69,7 @@ export function PieWidget({
               data={coloredData}
               dataKey="value"
               nameKey="name"
-              innerRadius={60}
+              innerRadius="60%"
               strokeWidth={5}
             >
               {coloredData.map((entry, index) => (
@@ -80,7 +80,14 @@ export function PieWidget({
               cursor={false}
               content={<ChartTooltipContent hideLabel />}
             />
-            <ChartLegend content={<ChartLegendContent nameKey="name" />} />
+            <ChartLegend
+              content={
+                <ChartLegendContent
+                  className="flex-wrap gap-2 [overflow-wrap:anywhere]"
+                  nameKey="name"
+                />
+              }
+            />
           </PieChart>
         </ChartContainer>
       </CardContent>

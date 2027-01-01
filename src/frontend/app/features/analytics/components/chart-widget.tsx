@@ -391,7 +391,7 @@ export function ChartWidget({
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             render: (value: any, row: any) => (
               <div className="flex flex-col">
-                <span>{value}</span>
+                <span className="truncate" title={value}>{value}</span>
                 <span className="text-xs text-muted-foreground truncate max-w-[150px]">
                   {row.long_url}
                 </span>

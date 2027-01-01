@@ -1,5 +1,5 @@
 import { env } from "@/core/config/env";
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo } from "react";
 import { useSearchParams } from "react-router";
 import { format, startOfDay, endOfDay, subDays, subHours } from "date-fns";
 import {
@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { DateRange } from "react-day-picker";
 import { toast } from "sonner";
-import { Responsive, useContainerWidth } from "react-grid-layout";
+import { type Layout, Responsive, useContainerWidth } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import "@/styles/grid-layout.css";
 
@@ -70,7 +70,6 @@ export default function AnalyticsRoute() {
   const [timezone, setTimezone] = useState<string>(
     Intl.DateTimeFormat().resolvedOptions().timeZone
   );
-  const [currentBreakpoint, setCurrentBreakpoint] = useState<string>("lg");
   const [selectedPreset, setSelectedPreset] = useState<string | undefined>(
     () => {
       if (fromParam && toParam) return undefined;
@@ -165,7 +164,10 @@ export default function AnalyticsRoute() {
     setSearchParams(newParams);
   };
 
-  const { width, containerRef, mounted } = useContainerWidth();
+  const { width, containerRef, mounted } = useContainerWidth({
+    initialWidth: 0,
+  });
+  const compact = width < 768;
 
   // Global Filters
   const filters = useMemo(() => {
@@ -202,82 +204,37 @@ export default function AnalyticsRoute() {
     return defaultDashboard;
   });
 
-  // Auto-save layout changes
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          version: DASHBOARD_CONFIG_VERSION,
-          widgets: widgets,
-        })
-      );
-    }
-  }, [widgets]);
-
-  // Generate layouts for RGL based on current widgets state
   const layouts = useMemo(
-    () => ({
-      lg: widgets.map((widget) => ({
-        i: widget.id,
-        x: widget.layout.x,
-        y: widget.layout.y,
-        w: widget.layout.w,
-        h: widget.layout.h,
-        minW: widget.layout.minW,
-        minH: widget.layout.minH,
-      })),
-    }),
+    () => ({ lg: widgets.map(({ id, layout }) => ({ i: id, ...layout })) }),
     [widgets]
   );
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleLayoutChange = useCallback(
-    (currentLayout: any[]) => {
-      // Save layout changes regardless of breakpoint
-      // This ensures user adjustments are always persisted
-
-      setWidgets((prevWidgets) => {
-        const newWidgets = prevWidgets.map((widget) => {
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          const layoutItem = currentLayout.find((l: any) => l.i === widget.id);
-          if (layoutItem) {
-            return {
-              ...widget,
-              layout: {
-                ...widget.layout,
-                x: layoutItem.x,
-                y: layoutItem.y,
-                w: layoutItem.w,
-                h: layoutItem.h,
-              },
-            };
-          }
-          return widget;
-        });
-        return newWidgets;
-      });
-    },
-    [currentBreakpoint]
-  );
-
-  const handleBreakpointChange = useCallback((newBreakpoint: string) => {
-    setCurrentBreakpoint(newBreakpoint);
-  }, []);
-
-  const handleSaveLayout = () => {
+  const saveLayout = (next: DashboardWidget[]) => {
     localStorage.setItem(
       STORAGE_KEY,
-      JSON.stringify({
-        version: DASHBOARD_CONFIG_VERSION,
-        widgets: widgets,
-      })
+      JSON.stringify({ version: DASHBOARD_CONFIG_VERSION, widgets: next })
     );
+  };
+
+  // Resizing the window must never overwrite a user's desktop layout.
+  const handleLayoutChange = (layout: Layout) => {
+    const next = widgets.map((widget) => {
+      const item = layout.find((entry) => entry.i === widget.id);
+      if (!item) return widget;
+      const { x, y, w, h } = item;
+      return { ...widget, layout: { ...widget.layout, x, y, w, h } };
+    });
+    setWidgets(next);
+    saveLayout(next);
+  };
+
+  const handleSaveLayout = () => {
+    saveLayout(widgets);
     toast.custom((t) => (
       <ToastContent
         t={t}
         title="Layout Saved"
-        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle2 className="h-5 w-5 text-success" />}
       >
         Your dashboard layout has been successfully saved.
       </ToastContent>
@@ -291,7 +248,7 @@ export default function AnalyticsRoute() {
       <ToastContent
         t={t}
         title="Layout Reset"
-        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle2 className="h-5 w-5 text-success" />}
       >
         Dashboard layout has been reset to default.
       </ToastContent>
@@ -308,56 +265,83 @@ export default function AnalyticsRoute() {
       <ToastContent
         t={t}
         title="Config Copied"
-        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle2 className="h-5 w-5 text-success" />}
       >
         Dashboard configuration copied to clipboard.
       </ToastContent>
     ));
   };
 
+  const cards = widgets.map((widget) => (
+    <div
+      key={widget.id}
+      className={cn(
+        "min-w-0",
+        compact &&
+          (widget.type === "TIMESERIES" ||
+            widget.type === "PIE" ||
+            widget.visualization?.chartType === "bar") &&
+          "h-80"
+      )}
+    >
+      <ChartWidget
+        config={widget}
+        filters={filters}
+        dateRange={date}
+        timezone={timezone}
+      />
+    </div>
+  ));
+
   return (
-    <div className="flex flex-col gap-4 p-4 md:p-8">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+    <div className="flex flex-col gap-4 pt-4 md:p-8">
+      <div className="flex flex-col gap-4 xl:flex-row xl:flex-wrap xl:items-center xl:justify-between">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
           <p className="text-muted-foreground">
             Overview of your link performance.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:flex-wrap sm:items-center">
           <AnalyticsFilters
+            className="h-11 px-3 md:h-10"
             domain={domainFilter}
             shortCode={shortCodeFilter || undefined}
             onFilterChange={handleFilterChange}
           />
-          <div className="flex items-center gap-1 mr-2">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleResetLayout}
-              title="Reset Layout"
-            >
-              <LayoutDashboard className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleSaveLayout}
-              title="Save Layout"
-            >
-              <Save className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={handleCopyConfig}
-              title="Copy Config"
-            >
-              <Copy className="h-4 w-4" />
-            </Button>
-          </div>
+          {!compact && (
+            <div className="mr-2 flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handleResetLayout}
+                title="Reset Layout"
+              >
+                <LayoutDashboard className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handleSaveLayout}
+                title="Save Layout"
+              >
+                <Save className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={handleCopyConfig}
+                title="Copy Config"
+              >
+                <Copy className="h-4 w-4" />
+              </Button>
+            </div>
+          )}
           <Select value={timezone} onValueChange={setTimezone}>
-            <SelectTrigger className="w-[180px]">
+            <SelectTrigger
+              aria-label="Time zone"
+              className="h-11 min-w-0 sm:w-[180px] md:h-10"
+            >
               <SelectValue placeholder="Select timezone" />
             </SelectTrigger>
             <SelectContent>
@@ -375,7 +359,7 @@ export default function AnalyticsRoute() {
                 id="date"
                 variant={"outline"}
                 className={cn(
-                  "w-[300px] justify-start text-left font-normal",
+                  "col-span-2 h-11 w-full justify-start text-left font-normal sm:w-[280px] md:h-10",
                   !date && "text-muted-foreground"
                 )}
               >
@@ -396,13 +380,17 @@ export default function AnalyticsRoute() {
                 )}
               </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="end">
+            <PopoverContent
+              className="max-h-[var(--radix-popover-content-available-height)] w-auto max-w-[calc(100vw-1rem)] overflow-y-auto p-0"
+              align="end"
+              collisionPadding={8}
+            >
               <div className="p-3 border-b space-y-2">
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
                     size="sm"
-                    className="flex-1"
+                    className="h-11 flex-1 md:h-9"
                     onClick={() =>
                       handlePresetSelect(
                         {
@@ -418,7 +406,7 @@ export default function AnalyticsRoute() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="flex-1"
+                    className="h-11 flex-1 md:h-9"
                     onClick={() =>
                       handlePresetSelect(
                         {
@@ -436,7 +424,7 @@ export default function AnalyticsRoute() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="flex-1"
+                    className="h-11 flex-1 md:h-9"
                     onClick={() =>
                       handlePresetSelect(
                         {
@@ -452,7 +440,7 @@ export default function AnalyticsRoute() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="flex-1"
+                    className="h-11 flex-1 md:h-9"
                     onClick={() =>
                       handlePresetSelect(
                         {
@@ -473,10 +461,11 @@ export default function AnalyticsRoute() {
                 defaultMonth={date?.from}
                 selected={date}
                 onSelect={handleDateSelect}
-                numberOfMonths={2}
+                className="mx-auto"
+                numberOfMonths={compact ? 1 : 2}
               />
-              <div className="p-3 border-t grid grid-cols-2 gap-4">
-                <div className="grid gap-2">
+              <div className="grid grid-cols-2 gap-2 border-t p-3 sm:gap-4">
+                <div className="grid min-w-0 gap-2">
                   <Label htmlFor="start-time">Start Time</Label>
                   <Input
                     id="start-time"
@@ -486,7 +475,7 @@ export default function AnalyticsRoute() {
                     disabled={!date?.from}
                   />
                 </div>
-                <div className="grid gap-2">
+                <div className="grid min-w-0 gap-2">
                   <Label htmlFor="end-time">End Time</Label>
                   <Input
                     id="end-time"
@@ -503,33 +492,29 @@ export default function AnalyticsRoute() {
       </div>
 
       <div ref={containerRef} className="w-full">
-        {mounted && (
-          <Responsive
-            className="layout"
-            layouts={layouts}
-            breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 }}
-            cols={{ lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 }}
-            rowHeight={60}
-            // @ts-expect-error - draggableHandle is missing in types but supported
-            draggableHandle=".chart-drag-handle"
-            draggableCancel=".cancel-drag"
-            width={width}
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            onLayoutChange={handleLayoutChange as any}
-            onBreakpointChange={handleBreakpointChange}
-          >
-            {widgets.map((widget) => (
-              <div key={widget.id}>
-                <ChartWidget
-                  config={widget}
-                  filters={filters}
-                  dateRange={date}
-                  timezone={timezone}
-                />
-              </div>
-            ))}
-          </Responsive>
-        )}
+        {mounted &&
+          (compact ? (
+            <div className="grid grid-cols-1 gap-4 [&_.chart-drag-handle]:hidden">
+              {cards}
+            </div>
+          ) : (
+            <Responsive
+              className="layout"
+              layouts={layouts}
+              breakpoints={{ lg: 1200, md: 0 }}
+              cols={{ lg: 12, md: 10 }}
+              rowHeight={60}
+              dragConfig={{
+                handle: ".chart-drag-handle",
+                cancel: ".cancel-drag",
+              }}
+              width={width}
+              onDragStop={handleLayoutChange}
+              onResizeStop={handleLayoutChange}
+            >
+              {cards}
+            </Responsive>
+          ))}
       </div>
     </div>
   );

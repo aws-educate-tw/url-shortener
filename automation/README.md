@@ -33,9 +33,10 @@ with permission to post and edit its own messages.
 3. Configure Actions secrets `REVIEW_ROLE` and `REVIEW_FUNCTION` from the outputs,
    `DELIVERY_REGION` from the deployment region, and `PUBLISHER_ID` from the explicitly
    enrolled numeric GitHub user ID. AWS keys and Slack tokens never belong in the workflow.
-4. Publish the manually reviewed campaign assets to the frontend bucket under `campaigns/`.
-   Keep the catalog out of general frontend syncs. Its cache lifetime must be short enough
-   for the release probe. Serve `campaigns/index.html` over HTTPS.
+4. [Seed the preset catalog](../README.md#campaign-links) once and publish the reviewed
+   [dashboard build](../src/frontend/README.md#deployment-s3--cloudfront). Keep the catalog
+   out of frontend syncs. The release probe reads the prerendered form at
+   `campaigns/index.html` and the current catalog over HTTPS.
 
 The [main branch ruleset](require-ci.json) records the required GitHub Actions check.
 Import it in repository rulesets after the first successful build, or use the GitHub API

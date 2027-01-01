@@ -14,6 +14,68 @@ This is the frontend application for the URL Shortener project, built with **Rea
 - **Form Handling**: [React Hook Form](https://react-hook-form.com/) + [Zod](https://zod.dev/)
 - **Build Tool**: [Vite](https://vitejs.dev/)
 
+## Frontend standards
+
+Before building a page, open [Links](app/features/links/routes/links.tsx) for forms
+and tables or [Analytics](app/features/analytics/routes/analytics.tsx) for filters
+and charts. Name the reference in the PR. Start from its layout and controls.
+
+### Page design
+
+- Register a TypeScript feature route in [app/routes.ts](app/routes.ts) under
+  [DashboardLayout](app/components/layout/dashboard-layout.tsx). The layout supplies
+  navigation, the header and the theme switcher. Login is the only standalone route.
+  Use React Router `Link` for app navigation and anchors for external destinations.
+- Follow the existing page rhythm. Start with `flex flex-col gap-4 pt-4 md:p-8`,
+  an `h2` using `text-2xl font-bold tracking-tight` and a short
+  `text-muted-foreground` description. Account for outer layout padding on mobile.
+  Wrap filters and actions before they can push the page wider than the viewport.
+- Check [shared controls](app/components/ui) first. Use the existing Button variants,
+  Input, Label, Select and Textarea. Keep one primary action per task, label icon
+  buttons, associate field errors with inputs and keep visible keyboard focus.
+  Use React Hook Form and Zod for forms that need validation.
+- Use semantic utilities such as `bg-card`, `text-foreground`, `text-success` and
+  `text-destructive`. Use `--chart-1` through `--chart-5` for series. Define new
+  shared colors for both themes in [globals.css](app/styles/globals.css) and map
+  them in [tailwind.config.ts](tailwind.config.ts).
+- Keep UI state local. Use TanStack Query and the existing API client for server
+  data. Design loading, empty, error and success states. Keep destinations and
+  tokens out of logs, screenshots and navigation URLs. Use synthetic fixtures.
+
+### Mobile-first
+
+- Design the base layout at 320 px. Use the dashboard's existing side padding.
+  Add columns and desktop controls only when the available width allows it.
+  Check 390 px and 1280 px with the sidebar in its default state.
+- Keep primary actions and menus within reach without horizontal scrolling.
+  Use 44 px touch targets for primary actions. Give long URLs, notes and tags
+  room to wrap or truncate them with a way to inspect the original.
+- Let dialogs and popovers scroll vertically on short screens. Check the final
+  action with the keyboard open on a phone when possible. Stack charts and
+  preserve the saved desktop layout when the window narrows.
+- Extend the [browser tests](tests/layout.spec.mjs) for new dashboard flows.
+  Check the page and its contents. Hiding overflow on the page can hide a
+  missing action or a clipped table column.
+
+### Checks before review
+
+Run `pnpm lint`, `node --test tests/campaigns.test.mjs`, `pnpm typecheck` and
+`pnpm build` from this directory. Install the Chromium headless shell once with
+`pnpm exec playwright install --only-shell chromium`. Run `pnpm test:layout`
+after each build. The suite serves the built app on loopback and uses synthetic
+API responses and a test clipboard. CI installs the Linux dependencies too.
+
+| Check | What it covers |
+| --- | --- |
+| [UI tests](tests/ui-policy.test.mjs) | Public assets can include data, fonts and images. HTML, scripts and stylesheets cannot live in `public/`. App code uses TypeScript. Dashboard pages share the registered layout. |
+| [ESLint](eslint.config.mjs) | Feature and layout code uses shared controls, router links for local paths and semantic colors. Literal colors, local stylesheets and direct Radix imports are checked. Hidden inputs, chart variables and the existing grid styles are supported. |
+| Playwright | CI blocks on overflow or unreachable actions at 320, 390 and 1280 px. Check Links dialogs, Analytics filters, dates and layout persistence, and Campaigns preview and copy. |
+| Visual review | Compare the change with its reference at 375 px and 1280 px in light and dark mode. Check navigation, headings, spacing, action hierarchy, keyboard focus, long content and relevant UI states. Record the results and any gaps in the PR. |
+
+Lint can check literal JSX. Review computed classes and the rendered result in the
+browser. Use public-safe screenshots or reproducible steps. Include a failing
+and a passing example when changing a UI rule.
+
 ## Project Structure
 
 The project follows a standard React Router v7 structure with a feature-based organization in `app/`.
@@ -79,14 +141,16 @@ pnpm build
 This command generates static assets in the `build/client` directory.
 
 - `index.html`: The entry point for the SPA.
+- `campaigns/index.html`: The prerendered Campaigns dashboard route for existing links and the release probe.
+- `campaigns/presets.json`: A local copy of the separately released preset catalog.
 - `assets/`: Compiled JavaScript and CSS files.
 
 ### Preview Production Build
 
-To preview the built application locally, you can use a static file server like `serve`:
+To preview the static pages and the SPA fallback locally:
 
 ```bash
-npx serve build/client
+pnpm exec vite preview --outDir build/client
 ```
 
 ### Deployment (S3 + CloudFront)
@@ -102,11 +166,13 @@ Since the application is configured as a SPA (`ssr: false`), you can deploy it t
     ```
 
 2. **Upload to S3**:
-    Sync the contents of `build/client` to your S3 bucket.
+    For a new bucket, [seed the catalog](../../README.md#campaign-links) first. Keep
+    previous assets for rollback. Upload hashed assets before either HTML entry point.
 
     ```bash
-    export ENVIRONMENT=local-dev # or prod, dev, etc.
-    aws s3 sync build/client s3://${FRONTEND_BUCKET} --exclude "campaigns/*"
+    aws s3 sync build/client/assets "s3://${FRONTEND_BUCKET}/assets"
+    aws s3 cp build/client/campaigns/index.html "s3://${FRONTEND_BUCKET}/campaigns/index.html" --content-type text/html --cache-control no-cache
+    aws s3 cp build/client/index.html "s3://${FRONTEND_BUCKET}/index.html" --content-type text/html --cache-control no-cache
     ```
 
 3. **Create Invalidation**:
@@ -115,6 +181,10 @@ Since the application is configured as a SPA (`ssr: false`), you can deploy it t
     ```bash
     aws cloudfront create-invalidation --distribution-id YOUR_DISTRIBUTION_ID --paths "/*"
     ```
+
+    Open `/campaigns` and `/campaigns/index.html`, verify the form, and check that
+    the live presets load. To roll back, restore both previous HTML files and repeat
+    the invalidation. Leave the live preset catalog unchanged.
 
 ### Type Checking
 
