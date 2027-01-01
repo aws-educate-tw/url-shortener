@@ -304,7 +304,8 @@ for (const width of [320, 390, 1280]) {
         .poll(() => page.evaluate(() => window.copied))
         .toContain("utm_content=hero#agenda");
       await open.click();
-      await expect(page).toHaveURL("/dashboard/links");
+      await expect(page).toHaveURL("/login?view=links");
+      await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
     });
   });
 }
@@ -387,14 +388,7 @@ test.describe("dashboard states", () => {
       if (req.url().includes("/short-urls")) requests.push(req.url());
     });
     await page.goto("/dashboard/links");
-    await expect(page).toHaveURL("/dashboard/links");
-    await expect(
-      page.getByText("Sign in to view your dashboard.")
-    ).toBeVisible();
-    await expect(page.getByRole("searchbox")).toHaveCount(0);
-    const login = page.getByRole("link", { name: "Sign in" });
-    await checkTouchTargets(login);
-    await login.click();
+    await expect(page).toHaveURL("/login?view=links");
     await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
     expect(requests).toEqual([]);
   });
