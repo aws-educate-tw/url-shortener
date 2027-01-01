@@ -14,8 +14,8 @@ type ShortURL struct {
 	CreatedAt  string  `json:"created_at" dynamodbav:"created_at"`
 	UpdatedAt  string  `json:"updated_at" dynamodbav:"updated_at"`
 	ExpireAt   *string `json:"expire_at" dynamodbav:"expire_at"`
-	Owner      string  `json:"owner" dynamodbav:"creator"`
-	Note       string  `json:"note" dynamodbav:"notes"`
-	IsActive   bool    `json:"is_active" dynamodbav:"is_active"`
-	ClickCount int     `json:"click_count" dynamodbav:"click_count"`
+	Owner      string  `json:"owner" dynamodbav:"owner"`
+	Note       string  `json:"note" dynamodbav:"note"`
+	IsActive   *bool   `json:"is_active,omitempty" dynamodbav:"is_active"`
+	ClickCount *int64  `json:"click_count,omitempty" dynamodbav:"click_count"`
 }

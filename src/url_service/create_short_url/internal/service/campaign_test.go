@@ -37,3 +37,17 @@ func TestCreateCampaignLink(t *testing.T) {
 		t.Fatal("alias conflict must not be reported as a successful write")
 	}
 }
+
+func TestCreateValidatesBeforeWriting(t *testing.T) {
+	for _, req := range []CreateShortURLRequest{
+		{LongURL: "/relative"},
+		{LongURL: "ftp://example.org"},
+		{LongURL: "https://user@example.org"},
+		{LongURL: "https://example.org", ExpireAt: "next week"},
+	} {
+		store := &campaignStore{}
+		if _, err := NewShortenerService(store, "go.example.org").CreateShortURL(context.Background(), req); err == nil || store.saved.LongURL != "" {
+			t.Fatal("invalid link reached storage")
+		}
+	}
+}

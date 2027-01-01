@@ -41,10 +41,10 @@ func (h *LambdaHandler) Handle(ctx context.Context, req events.APIGatewayProxyRe
 	shortURL, err := h.service.GetShortURL(ctx, domainName, shortCode)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
-			h.logger.Info("short url not found", "short_code", shortCode, "domain", domainName)
+			h.logger.Info("short url not found")
 			return h.errorResponse(http.StatusNotFound, "NOT_FOUND", "Short URL not found"), nil
 		}
-		h.logger.Error("failed to get short url", "error", err, "short_code", shortCode, "domain", domainName)
+		h.logger.Error("failed to get short url")
 		return h.errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"), nil
 	}
 

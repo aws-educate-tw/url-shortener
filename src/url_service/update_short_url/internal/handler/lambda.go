@@ -38,28 +38,27 @@ func (h *LambdaHandler) HandleRequest(ctx context.Context, request events.APIGat
 		domainName = h.defaultDomain
 	}
 
-	h.logger.Info("Received update request", "short_code", code, "domain", domainName)
-
 	var updates domain.UpdateShortURLRequest
 	if err := json.Unmarshal([]byte(request.Body), &updates); err != nil {
-		h.logger.Warn("Invalid request body", "error", err)
+		h.logger.Warn("Invalid request body")
 		return events.APIGatewayProxyResponse{Body: `{"error": {"code": "VALIDATION_ERROR", "message": "Invalid request body"}}`, StatusCode: 400}, nil
 	}
 
-	h.logger.Info("Updating short URL", "short_code", code, "domain", domainName, "updates", updates)
-
 	shortURL, err := h.service.UpdateShortURL(ctx, domainName, code, updates)
 	if err != nil {
+		if errors.Is(err, service.ErrInvalidLink) {
+			return events.APIGatewayProxyResponse{Body: `{"error": {"code": "VALIDATION_ERROR", "message": "Invalid destination or expiry"}}`, StatusCode: 400}, nil
+		}
 		var conditionalCheckFailed *types.ConditionalCheckFailedException
 		if errors.As(err, &conditionalCheckFailed) {
-			h.logger.Warn("Short URL not found", "short_code", code)
+			h.logger.Warn("Short URL not found")
 			return events.APIGatewayProxyResponse{Body: `{"error": {"code": "NOT_FOUND", "message": "Short URL not found"}}`, StatusCode: 404}, nil
 		}
-		h.logger.Error("Failed to update short url", "error", err, "short_code", code)
+		h.logger.Error("Failed to update short url")
 		return events.APIGatewayProxyResponse{Body: `{"error": {"code": "INTERNAL_ERROR", "message": "Internal Server Error"}}`, StatusCode: 500}, nil
 	}
 
-	h.logger.Info("Successfully updated short URL", "short_code", code)
+	h.logger.Info("Successfully updated short URL")
 
 	responseBody, err := json.Marshal(shortURL)
 	if err != nil {

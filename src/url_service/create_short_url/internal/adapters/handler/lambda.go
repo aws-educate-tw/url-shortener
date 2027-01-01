@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -64,6 +65,12 @@ func (h *LambdaHandler) Handle(ctx context.Context, request events.APIGatewayPro
 
 	resp, err := h.service.CreateShortURL(ctx, serviceReq)
 	if err != nil {
+		if errors.Is(err, service.ErrInvalidLink) {
+			return events.APIGatewayProxyResponse{
+				StatusCode: http.StatusBadRequest,
+				Body:       `{"message": "Invalid destination or expiry"}`,
+			}, nil
+		}
 		if strings.Contains(err.Error(), "short code already exists") {
 			return events.APIGatewayProxyResponse{
 				StatusCode: http.StatusConflict,
