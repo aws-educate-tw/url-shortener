@@ -18,7 +18,8 @@ type ShortURL struct {
 	ExpireAt   string `json:"expire_at,omitempty" dynamodbav:"expire_at,omitempty"`
 	Creator    string `json:"creator" dynamodbav:"owner"`
 	Note       string `json:"note,omitempty" dynamodbav:"note,omitempty"`
-	ClickCount int64  `json:"click_count" dynamodbav:"click_count"`
+	IsActive   *bool  `json:"is_active,omitempty" dynamodbav:"is_active"`
+	ClickCount *int64 `json:"click_count,omitempty" dynamodbav:"click_count"`
 }
 
 type ListResult struct {

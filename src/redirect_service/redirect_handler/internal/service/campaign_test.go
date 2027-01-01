@@ -17,6 +17,7 @@ func (s linkStore) Get(_ context.Context, _, _ string) (*domain.ShortURL, error)
 
 func TestCampaignRedirect(t *testing.T) {
 	const destination = "https://example.org/event?a=1&a=2&utm_source=email&utm_campaign=fall%20meetup#agenda"
+	active := true
 	for _, tt := range []struct {
 		name string
 		link *domain.ShortURL
@@ -24,6 +25,7 @@ func TestCampaignRedirect(t *testing.T) {
 		err  error
 	}{
 		{"preserves tagged destination", &domain.ShortURL{LongURL: destination}, destination, nil},
+		{"explicitly active link", &domain.ShortURL{LongURL: destination, IsActive: &active, ExpireAt: "2099-01-01T00:00:00Z"}, destination, nil},
 		{"expired link", &domain.ShortURL{LongURL: destination, ExpireAt: "2000-01-01T00:00:00Z"}, "", ErrExpired},
 		{"unknown alias", nil, "", ErrNotFound},
 	} {

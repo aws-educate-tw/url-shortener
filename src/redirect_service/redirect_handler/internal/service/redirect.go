@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"net/url"
 	"time"
 
 	"github.com/aws-educate-tw/url-shortener/src/redirect_service/redirect_handler/internal/domain"
@@ -10,6 +11,7 @@ import (
 
 var (
 	ErrNotFound = errors.New("short url not found")
+	ErrInactive = errors.New("short url is inactive")
 	ErrExpired  = errors.New("short url expired")
 )
 
@@ -33,12 +35,19 @@ func (s *RedirectService) GetLongURL(ctx context.Context, domainName string, sho
 		return "", ErrNotFound
 	}
 
+	if shortURL.IsActive != nil && !*shortURL.IsActive {
+		return "", ErrInactive
+	}
 	if shortURL.ExpireAt != "" {
 		expireTime, err := time.Parse(time.RFC3339, shortURL.ExpireAt)
-		if err == nil && time.Now().UTC().After(expireTime) {
+		if err != nil || !time.Now().Before(expireTime) {
 			return "", ErrExpired
 		}
 	}
 
+	destination, err := url.Parse(shortURL.LongURL)
+	if err != nil || destination.Hostname() == "" || (destination.Scheme != "http" && destination.Scheme != "https") || destination.User != nil {
+		return "", ErrInactive
+	}
 	return shortURL.LongURL, nil
 }

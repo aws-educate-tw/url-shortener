@@ -23,5 +23,8 @@ func (s *ListShortURLsService) ListShortURLs(ctx context.Context, domainName str
 		return nil, fmt.Errorf("failed to list short urls: %w", err)
 	}
 
+	if result.Data == nil {
+		result.Data = []domain.ShortURL{}
+	}
 	return result, nil
 }

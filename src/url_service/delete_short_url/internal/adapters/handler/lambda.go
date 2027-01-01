@@ -35,19 +35,17 @@ func (h *LambdaHandler) HandleRequest(ctx context.Context, request events.APIGat
 		domainName = h.defaultDomain
 	}
 
-	h.logger.Info("Received delete request", "short_code", code, "domain", domainName)
-
 	err := h.service.DeleteShortURL(ctx, domainName, code)
 	if err != nil {
 		if errors.Is(err, service.ErrNotFound) {
-			h.logger.Warn("Short URL not found", "short_code", code)
+			h.logger.Warn("Short URL not found")
 			return events.APIGatewayProxyResponse{Body: `{"error": {"code": "NOT_FOUND", "message": "Short URL not found"}}`, StatusCode: 404}, nil
 		}
-		h.logger.Error("Failed to delete short url", "error", err, "short_code", code)
+		h.logger.Error("Failed to delete short url")
 		return events.APIGatewayProxyResponse{Body: `{"error": {"code": "INTERNAL_ERROR", "message": "Internal Server Error"}}`, StatusCode: 500}, nil
 	}
 
-	h.logger.Info("Successfully deleted short URL", "short_code", code)
+	h.logger.Info("Successfully deleted short URL")
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: 204,
