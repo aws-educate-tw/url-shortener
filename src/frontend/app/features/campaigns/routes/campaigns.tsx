@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, ChevronDown, Copy, Link2 } from "lucide-react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -25,6 +26,7 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { trackingLink, type CampaignTags } from "../links";
+import { ChannelLinks } from "../channel-links";
 
 export function meta() {
   return [
@@ -48,6 +50,9 @@ async function loadPresets() {
 
 export default function CampaignsRoute() {
   const navigate = useNavigate();
+  const [mode, setMode] = useState("Single channel");
+  const multiple = mode === "Multiple channels";
+  const [locked, setLocked] = useState(false);
   const {
     data: presets,
     isPending,
@@ -85,7 +90,7 @@ export default function CampaignsRoute() {
   }
   const invalid = Boolean(destination.trim() && !preview);
   const ready = Boolean(
-    preview && tags.source.trim() && tags.medium.trim() && tags.campaign.trim()
+    !multiple && preview && tags.source.trim() && tags.medium.trim() && tags.campaign.trim()
   );
 
   async function copy(openLinks: boolean) {
@@ -109,14 +114,29 @@ export default function CampaignsRoute() {
         </p>
       </div>
 
+      <div role="group" aria-label="Channel mode" className="inline-grid w-full grid-cols-2 rounded-lg bg-muted p-1 sm:w-fit">
+        {["Single channel", "Multiple channels"].map((label) => (
+          <Button
+            key={label}
+            variant={mode === label ? "outline" : "ghost"}
+            aria-pressed={mode === label}
+            className="h-auto min-h-11 whitespace-normal px-2 leading-tight md:min-h-9 md:px-4"
+            disabled={locked || (label === "Multiple channels" && !presets?.length)}
+            onClick={() => setMode(label)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
       <form
         id="campaign-form"
         className="grid items-start gap-4 lg:grid-cols-5"
         method="dialog"
         autoComplete="off"
-        onSubmit={handleSubmit(() => copy(true))}
+        onSubmit={multiple ? (event) => event.preventDefault() : handleSubmit(() => copy(true))}
       >
-        <Card className="min-w-0 lg:col-span-3">
+        <Card className={multiple ? "min-w-0 lg:col-span-2" : "min-w-0 lg:col-span-3"}>
           <CardHeader className="p-4 md:p-6">
             <CardTitle className="text-lg">Campaign details</CardTitle>
           </CardHeader>
@@ -125,6 +145,7 @@ export default function CampaignsRoute() {
               <Label htmlFor="destination">Destination URL</Label>
               <Input
                 id="destination"
+                disabled={locked}
                 type="url"
                 placeholder="https://example.org/events"
                 required
@@ -140,7 +161,7 @@ export default function CampaignsRoute() {
                 </p>
               )}
             </div>
-            <div className="grid min-w-0 gap-2">
+            <div className={multiple ? "hidden" : "grid min-w-0 gap-2"}>
               <Label htmlFor="preset">Channel preset</Label>
               {isPending ? (
                 <Skeleton className="h-10 w-full" />
@@ -177,11 +198,12 @@ export default function CampaignsRoute() {
                 </Select>
               )}
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className={multiple ? "hidden" : "grid gap-4 sm:grid-cols-2"}>
               <div className="grid gap-2">
                 <Label htmlFor="source">Source</Label>
                 <Input
                   id="source"
+                  disabled={multiple}
                   required
                   maxLength={120}
                   placeholder="newsletter"
@@ -192,6 +214,7 @@ export default function CampaignsRoute() {
                 <Label htmlFor="medium">Medium</Label>
                 <Input
                   id="medium"
+                  disabled={multiple}
                   required
                   maxLength={120}
                   placeholder="email"
@@ -203,6 +226,7 @@ export default function CampaignsRoute() {
               <Label htmlFor="campaign">Campaign name</Label>
               <Input
                 id="campaign"
+                disabled={locked}
                 required
                 maxLength={120}
                 placeholder="spring_launch"
@@ -226,6 +250,7 @@ export default function CampaignsRoute() {
                   <Label htmlFor="term">Term</Label>
                   <Input
                     id="term"
+                    disabled={locked}
                     maxLength={120}
                     placeholder="keyword"
                     {...register("term")}
@@ -235,6 +260,7 @@ export default function CampaignsRoute() {
                   <Label htmlFor="content">Content</Label>
                   <Input
                     id="content"
+                    disabled={locked}
                     maxLength={120}
                     placeholder="hero_banner"
                     {...register("content")}
@@ -245,7 +271,16 @@ export default function CampaignsRoute() {
           </CardContent>
         </Card>
 
-        <Card className="min-w-0 lg:col-span-2">
+        {multiple && (
+          <ChannelLinks
+            presets={presets ?? []}
+            destination={preview && destination}
+            tags={tags}
+            locked={locked}
+            setLocked={setLocked}
+          />
+        )}
+        <Card hidden={multiple} className="min-w-0 lg:col-span-2">
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0 p-4 md:px-6 md:pt-6">
             <CardTitle className="text-lg">Link preview</CardTitle>
             <Button
