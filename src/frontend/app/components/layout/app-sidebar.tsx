@@ -43,9 +43,8 @@ export function AppSidebar() {
     <Sidebar collapsible="icon">
       <SidebarHeader>
         <div className="flex items-center justify-between px-2">
-          {/* Placeholder for logo or title if needed */}
           <span className="font-bold group-data-[collapsible=icon]:hidden">
-            App
+            URL Shortener
           </span>
           <SidebarTrigger className="ml-auto h-11 w-11 md:h-7 md:w-7" />
         </div>

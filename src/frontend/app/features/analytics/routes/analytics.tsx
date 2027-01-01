@@ -186,18 +186,22 @@ export default function AnalyticsRoute() {
       const saved = localStorage.getItem(STORAGE_KEY);
       if (saved) {
         try {
-          const parsed = JSON.parse(saved);
-          // Check version to force update if config structure changes
+          const parsed: { version: number; widgets: DashboardWidget[] } =
+            JSON.parse(saved);
           if (
-            parsed &&
-            typeof parsed === "object" &&
-            "version" in parsed &&
-            parsed.version === DASHBOARD_CONFIG_VERSION
+            parsed?.version === DASHBOARD_CONFIG_VERSION &&
+            Array.isArray(parsed.widgets)
           ) {
-            return parsed.widgets;
+            // Restore only positions. Saved queries may refer to retired metrics.
+            return defaultDashboard.map((widget) => {
+              const position = parsed.widgets.find(
+                (item) => item.id === widget.id
+              )?.layout;
+              return position ? { ...widget, layout: position } : widget;
+            });
           }
-        } catch (e) {
-          console.error("Failed to parse dashboard config", e);
+        } catch {
+          return defaultDashboard;
         }
       }
     }
@@ -255,12 +259,17 @@ export default function AnalyticsRoute() {
     ));
   };
 
-  const handleCopyConfig = () => {
+  const handleCopyConfig = async () => {
     const config = {
       version: DASHBOARD_CONFIG_VERSION,
       widgets: widgets,
     };
-    navigator.clipboard.writeText(JSON.stringify(config));
+    try {
+      await navigator.clipboard.writeText(JSON.stringify(config));
+    } catch {
+      toast.error("Could not copy the dashboard configuration.");
+      return;
+    }
     toast.custom((t) => (
       <ToastContent
         t={t}

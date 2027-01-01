@@ -41,6 +41,11 @@ and charts. Name the reference in the PR. Start from its layout and controls.
 - Keep UI state local. Use TanStack Query and the existing API client for server
   data. Design loading, empty, error and success states. Keep destinations and
   tokens out of logs, screenshots and navigation URLs. Use synthetic fixtures.
+- Keep Campaigns public. Ask for sign-in before requesting private data. Distinguish
+  denied access, an empty result and a temporary error. Clear cached data when
+  accounts change. Only report success after the action finishes.
+- Show missing measurements as unavailable. A recorded zero is valid. Analytics
+  reports clicks only. A rate needs a measured denominator.
 
 ### Mobile-first
 
@@ -68,7 +73,7 @@ API responses and a test clipboard. CI installs the Linux dependencies too.
 | Check | What it covers |
 | --- | --- |
 | [UI tests](tests/ui-policy.test.mjs) | Public assets can include data, fonts and images. HTML, scripts and stylesheets cannot live in `public/`. App code uses TypeScript. Dashboard pages share the registered layout. |
-| [ESLint](eslint.config.mjs) | Feature and layout code uses shared controls, router links for local paths and semantic colors. Literal colors, local stylesheets and direct Radix imports are checked. Hidden inputs, chart variables and the existing grid styles are supported. |
+| [ESLint](eslint.config.mjs) | Feature and layout code uses shared controls, router links for local paths and semantic colors. Literal colors, local stylesheets and direct Radix imports are checked. Explicit `any` and console calls in features fail lint. Hidden inputs, chart variables and the existing grid styles are supported. |
 | Playwright | CI blocks on overflow or unreachable actions at 320, 390 and 1280 px. Check Links dialogs, Analytics filters, dates and layout persistence, and Campaigns preview and copy. |
 | Visual review | Compare the change with its reference at 375 px and 1280 px in light and dark mode. Check navigation, headings, spacing, action hierarchy, keyboard focus, long content and relevant UI states. Record the results and any gaps in the PR. |
 

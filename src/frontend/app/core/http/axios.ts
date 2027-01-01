@@ -1,6 +1,6 @@
 import axios from "axios";
 import { env } from "../config/env";
-import { getToken } from "../auth/token";
+import { getToken, removeToken } from "../auth/token";
 
 export const apiClient = axios.create({
   baseURL: env.VITE_API_URL,
@@ -23,10 +23,16 @@ apiClient.interceptors.request.use(
 apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Handle global errors (e.g., 401 Unauthorized)
-    if (error.response?.status === 401) {
-      // Redirect to login or refresh token
-      // window.location.href = "/login";
+    // Ignore late responses from an earlier session.
+    const token = getToken();
+    if (
+      error.response?.status === 401 &&
+      token &&
+      error.config?.headers?.Authorization === "Bearer " + token
+    ) {
+      removeToken();
+      // A fresh page discards private query results and open dialogs.
+      window.location.replace("/login?expired=1");
     }
     return Promise.reject(error);
   }

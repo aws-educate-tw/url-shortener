@@ -1,4 +1,5 @@
 import { env } from "@/core/config/env";
+import { isAxiosError } from "axios";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -77,17 +78,35 @@ import {
   ShortUrl,
 } from "../api/links";
 
+const destinationUrl = z
+  .string()
+  .trim()
+  .refine((value) => {
+    if (!/^https?:\/\//i.test(value) || !URL.canParse(value)) return false;
+    const url = new URL(value);
+    return !url.username && !url.password;
+  }, "Enter an HTTP or HTTPS URL without credentials.");
+
+function linkStatus(link: ShortUrl) {
+  if (link.is_active === false) return "Inactive";
+  if (link.expire_at) {
+    const expiry = Date.parse(link.expire_at);
+    if (!Number.isFinite(expiry)) return "Unavailable";
+    if (expiry <= Date.now()) return "Expired";
+  }
+  return "Active";
+}
+
 const createLinkSchema = z.object({
-  long_url: z.string().url("Invalid URL"),
+  long_url: destinationUrl,
   domain_name: z.string().min(1, "Domain is required"),
   short_code: z.string().optional(),
   note: z.string().optional(),
 });
 
 const editLinkSchema = z.object({
-  long_url: z.string().url("Invalid URL"),
+  long_url: destinationUrl,
   note: z.string().optional(),
-  is_active: z.boolean().optional(),
 });
 
 type CreateLinkFormValues = z.infer<typeof createLinkSchema>;
@@ -109,15 +128,21 @@ export default function LinksRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ["links", selectedDomain],
     queryFn: () => listShortUrls(selectedDomain),
+    retry: false,
   });
+
+  const refreshLinks = () => {
+    queryClient.invalidateQueries({ queryKey: ["links"] });
+    queryClient.invalidateQueries({ queryKey: ["short-urls"] });
+  };
 
   const createMutation = useMutation({
     mutationFn: createShortUrl,
     onSuccess: (data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["links"] });
+      refreshLinks();
       setIsCreateOpen(false);
       const shortUrl =
         data.short_url ||
@@ -148,7 +173,7 @@ export default function LinksRoute() {
         </ToastContent>
       ));
     },
-    onError: (error) => {
+    onError: () => {
       toast.custom((t) => (
         <ToastContent
           t={t}
@@ -158,7 +183,6 @@ export default function LinksRoute() {
           Failed to create link
         </ToastContent>
       ));
-      console.error(error);
     },
   });
 
@@ -173,7 +197,7 @@ export default function LinksRoute() {
       domain?: string;
     }) => updateShortUrl(code, data, domain),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["links"] });
+      refreshLinks();
       setIsEditOpen(false);
       setEditingLink(null);
       toast.custom((t) => (
@@ -186,7 +210,7 @@ export default function LinksRoute() {
         </ToastContent>
       ));
     },
-    onError: (error) => {
+    onError: () => {
       toast.custom((t) => (
         <ToastContent
           t={t}
@@ -196,7 +220,6 @@ export default function LinksRoute() {
           Failed to update link
         </ToastContent>
       ));
-      console.error(error);
     },
   });
 
@@ -204,7 +227,7 @@ export default function LinksRoute() {
     mutationFn: ({ code, domain }: { code: string; domain?: string }) =>
       deleteShortUrl(code, domain),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["links"] });
+      refreshLinks();
       setIsDeleteOpen(false);
       setDeletingLink(null);
       toast.custom((t) => (
@@ -217,7 +240,7 @@ export default function LinksRoute() {
         </ToastContent>
       ));
     },
-    onError: (error) => {
+    onError: () => {
       toast.custom((t) => (
         <ToastContent
           t={t}
@@ -227,7 +250,6 @@ export default function LinksRoute() {
           Failed to delete link
         </ToastContent>
       ));
-      console.error(error);
     },
   });
 
@@ -246,7 +268,6 @@ export default function LinksRoute() {
     defaultValues: {
       long_url: "",
       note: "",
-      is_active: true,
     },
   });
 
@@ -283,6 +304,18 @@ export default function LinksRoute() {
       </ToastContent>
     ));
   };
+
+  if (isAxiosError(error) && error.response?.status === 403) {
+    return (
+      <div className="flex flex-col gap-4 pt-4 md:p-8">
+        <h2 className="text-2xl font-bold tracking-tight">Links</h2>
+        <p role="alert" className="text-muted-foreground">
+          Access denied. Check your account or ask a maintainer for access to
+          links.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4 pt-4 md:p-8">
@@ -331,13 +364,19 @@ export default function LinksRoute() {
                   <Label htmlFor="long_url">Destination URL</Label>
                   <Input
                     id="long_url"
+                    aria-invalid={Boolean(form.formState.errors.long_url)}
+                    aria-describedby={
+                      form.formState.errors.long_url
+                        ? "long_url-error"
+                        : undefined
+                    }
                     inputMode="url"
                     autoCapitalize="none"
                     placeholder="https://example.com/long-url"
                     {...form.register("long_url")}
                   />
                   {form.formState.errors.long_url && (
-                    <p className="text-sm text-destructive">
+                    <p id="long_url-error" className="text-sm text-destructive">
                       {form.formState.errors.long_url.message}
                     </p>
                   )}
@@ -418,13 +457,22 @@ export default function LinksRoute() {
                   <Label htmlFor="edit_long_url">Destination URL</Label>
                   <Input
                     id="edit_long_url"
+                    aria-invalid={Boolean(editForm.formState.errors.long_url)}
+                    aria-describedby={
+                      editForm.formState.errors.long_url
+                        ? "edit_long_url-error"
+                        : undefined
+                    }
                     inputMode="url"
                     autoCapitalize="none"
                     placeholder="https://example.com/long-url"
                     {...editForm.register("long_url")}
                   />
                   {editForm.formState.errors.long_url && (
-                    <p className="text-sm text-destructive">
+                    <p
+                      id="edit_long_url-error"
+                      className="text-sm text-destructive"
+                    >
                       {editForm.formState.errors.long_url.message}
                     </p>
                   )}
@@ -506,7 +554,11 @@ export default function LinksRoute() {
                   <p role="alert" className="mb-2 text-muted-foreground">
                     Could not load links.
                   </p>
-                  <Button variant="outline" onClick={() => refetch()}>
+                  <Button
+                    variant="outline"
+                    className="h-11 md:h-10"
+                    onClick={() => refetch()}
+                  >
                     Try again
                   </Button>
                 </TableCell>
@@ -527,6 +579,7 @@ export default function LinksRoute() {
               </TableRow>
             ) : (
               data?.data?.map((link) => {
+                const status = linkStatus(link);
                 const shortUrl = `https://${link.domain}/${link.short_code}`;
                 return (
                   <TableRow
@@ -580,16 +633,16 @@ export default function LinksRoute() {
                       )}
                     </TableCell>
                     <TableCell className="p-0 xl:p-4">
-                      {link.click_count || 0}
+                      {link.click_count ?? (
+                        <span aria-label="Click count unavailable">—</span>
+                      )}
                       <span className="xl:hidden"> clicks</span>
                     </TableCell>
                     <TableCell className="p-0 xl:p-4">
                       <Badge
-                        variant={
-                          link.is_active !== false ? "default" : "secondary"
-                        }
+                        variant={status === "Active" ? "default" : "secondary"}
                       >
-                        {link.is_active !== false ? "Active" : "Inactive"}
+                        {status}
                       </Badge>
                     </TableCell>
                     <TableCell className="p-0 text-xs text-muted-foreground xl:p-4 xl:text-sm xl:text-foreground">
@@ -626,7 +679,7 @@ export default function LinksRoute() {
                           <DropdownMenuItem
                             onClick={() =>
                               navigate(
-                                `/dashboard/analytics?short_code=${link.short_code}`
+                                `/dashboard/analytics?short_code=${encodeURIComponent(link.short_code)}`
                               )
                             }
                           >
@@ -640,7 +693,6 @@ export default function LinksRoute() {
                               editForm.reset({
                                 long_url: link.long_url,
                                 note: link.note || "",
-                                is_active: link.is_active !== false,
                               });
                               setIsEditOpen(true);
                             }}
