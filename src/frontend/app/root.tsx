@@ -2,7 +2,6 @@ import {
   isRouteErrorResponse,
   Links,
   Meta,
-  Outlet,
   Scripts,
   ScrollRestoration,
 } from "react-router-dom";
@@ -13,6 +12,7 @@ import { AppQueryProvider } from "./providers/query-provider";
 import { ThemeProvider } from "./providers/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { GlobalProgressBar } from "@/components/common/global-progress-bar";
+import { Session } from "@/features/auth/components/session";
 
 export function links() {
   return [
@@ -54,7 +54,7 @@ export default function App() {
       <AppQueryProvider>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
           <GlobalProgressBar />
-          <Outlet />
+          <Session />
           <Toaster />
         </ThemeProvider>
       </AppQueryProvider>

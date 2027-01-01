@@ -1,7 +1,8 @@
-import axios from "axios";
-import { env } from "../../../core/config/env";
+import { useSyncExternalStore } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-import { getToken } from "../../../core/auth/token";
+import { getToken, setRevision, subscribeSession } from "@/core/auth/token";
+import { apiClient } from "@/core/http/axios";
 
 export const loginSchema = z.object({
   account: z.string().min(1, "Account is required"),
@@ -10,46 +11,30 @@ export const loginSchema = z.object({
 
 export type LoginCredentials = z.infer<typeof loginSchema>;
 
-export interface LoginResponse {
-  message: string;
-  access_token: string;
+const account = z.object({ username: z.string().trim().min(1), email: z.string().email() });
+
+export async function login(credentials: LoginCredentials) {
+  const { data } = await apiClient.post("/auth/login", credentials, { timeout: 12000 });
+  return z.string().min(1).parse(data.revision);
 }
 
-export interface User {
-  email: string;
-  user_id: string;
-  username: string;
+export function useAccount() {
+  const revision = useSyncExternalStore(subscribeSession, getToken, () => null);
+  return useQuery({
+    queryKey: ["user", revision],
+    enabled: Boolean(revision),
+    queryFn: async ({ signal }) => {
+      const { data } = await apiClient.get("/auth/users/me", { signal, timeout: 12000 });
+      return account.parse(data);
+    },
+    retry: false,
+    networkMode: "always",
+    refetchOnWindowFocus: false,
+  });
 }
 
-const authClient = axios.create({
-  baseURL: env.VITE_AUTH_API_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
-});
-
-authClient.interceptors.request.use(
-  (config) => {
-    const token = getToken();
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-export const login = async (
-  credentials: LoginCredentials
-): Promise<LoginResponse> => {
-  const response = await authClient.post<LoginResponse>(
-    "/auth/login",
-    credentials
-  );
-  return response.data;
-};
-
-export const getUserMe = async (): Promise<User> => {
-  const response = await authClient.get<User>("/auth/users/me");
-  return response.data;
-};
+export async function signOut() {
+  await apiClient.post("/auth/logout", {}, { timeout: 12000 });
+  setRevision(null);
+  window.location.replace("/login");
+}

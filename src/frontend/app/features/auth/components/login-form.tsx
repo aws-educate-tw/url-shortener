@@ -3,7 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router";
 import { login, loginSchema, type LoginCredentials } from "../api/auth";
-import { setToken } from "@/core/auth/token";
+import { setRevision } from "@/core/auth/token";
+import { isAxiosError } from "axios";
 import { Button } from "@/components/ui/button";
 import {
   Form,
@@ -37,13 +38,22 @@ export function LoginForm() {
 
   const mutation = useMutation({
     mutationFn: login,
-    onSuccess: (data) => {
+    retry: false,
+    networkMode: "always",
+    gcTime: 0,
+    onSuccess: (revision) => {
       queryClient.clear();
-      setToken(data.access_token);
-      navigate("/dashboard/links", { replace: true });
+      setRevision(revision);
+      const view = params.get("view");
+      const target = view === "campaigns" ? "/dashboard/analytics?view=campaigns"
+        : view === "analytics" ? "/dashboard/analytics" : "/dashboard/links";
+      navigate(target, { replace: true });
     },
-    onError: () => {
-      setError("Login failed. Check your credentials and try again.");
+    onError: (error) => {
+      const status = isAxiosError(error) && error.response?.status;
+      setError(status === 400 || status === 401 || status === 403
+        ? "Login failed. Check your credentials and try again."
+        : "Sign-in is temporarily unavailable. Try again.");
     },
   });
 
@@ -59,7 +69,7 @@ export function LoginForm() {
       </CardHeader>
       <CardContent>
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+          <form method="post" onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
             <FormField
               control={form.control}
               name="account"
@@ -67,7 +77,7 @@ export function LoginForm() {
                 <FormItem>
                   <FormLabel>Account</FormLabel>
                   <FormControl>
-                    <Input placeholder="Enter your account" {...field} />
+                    <Input autoComplete="username" autoCapitalize="none" className="h-11" placeholder="Enter your account" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -82,6 +92,8 @@ export function LoginForm() {
                   <FormControl>
                     <Input
                       type="password"
+                      className="h-11"
+                      autoComplete="current-password"
                       placeholder="Enter your password"
                       {...field}
                     />

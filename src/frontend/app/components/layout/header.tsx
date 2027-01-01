@@ -11,40 +11,31 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { Link, useNavigate } from "react-router-dom";
-import { getToken, removeToken } from "@/core/auth/token";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getUserMe } from "@/features/auth/api/auth";
+import { Link } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { signOut, useAccount } from "@/features/auth/api/auth";
 
 export function Header({ showSignIn }: { showSignIn: boolean }) {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const signedIn = Boolean(getToken());
-
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["user", "me"],
-    queryFn: getUserMe,
-    enabled: signedIn,
+  const { data: user, isLoading, isError } = useAccount();
+  const logout = useMutation({
+    mutationFn: signOut,
+    networkMode: "always",
     retry: false,
+    onError: () => toast.error("Could not sign out. Try again."),
   });
-
-  const handleSignOut = () => {
-    removeToken();
-    queryClient.clear();
-    navigate("/login", { replace: true });
-  };
 
   return (
     <header className="flex h-16 shrink-0 items-center gap-2 border-b px-2 md:px-4">
       <SidebarTrigger className="h-11 w-11 md:hidden" />
       <div className="ml-auto flex items-center gap-2 md:gap-4">
         <ModeToggle />
-        {!user && !isLoading && showSignIn && (
+        {(!user || isError) && !isLoading && showSignIn && (
           <Button asChild variant="outline" size="sm" className="h-11 md:h-9">
             <Link to="/login">Sign in</Link>
           </Button>
         )}
-        {user && (
+        {user && !isError && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -72,7 +63,7 @@ export function Header({ showSignIn }: { showSignIn: boolean }) {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={handleSignOut}>
+              <DropdownMenuItem disabled={logout.isPending} onClick={() => logout.mutate()}>
                 <LogOut className="mr-2 h-4 w-4" />
                 <span>Sign out</span>
               </DropdownMenuItem>
