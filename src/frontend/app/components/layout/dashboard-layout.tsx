@@ -3,12 +3,21 @@ import { AppSidebar } from "./app-sidebar";
 import { Header } from "./header";
 import { getToken } from "@/core/auth/token";
 import { Navigate, Outlet, useMatch } from "react-router-dom";
+import { useEffect } from "react";
 
 export default function DashboardLayout() {
   const dashboard = useMatch("/dashboard/:page");
+  useEffect(() => {
+    const session = getToken();
+    function checkSession() {
+      if (getToken() !== session) window.location.reload();
+    }
+    window.addEventListener("storage", checkSession);
+    return () => window.removeEventListener("storage", checkSession);
+  }, []);
   if (useMatch("/")) return <Outlet />;
   if (dashboard && !getToken()) {
-    const view = dashboard.params.page === "analytics" ? "analytics" : "links";
+    const view = dashboard.params.page;
     return <Navigate replace to={`/login?view=${view}`} />;
   }
   return (

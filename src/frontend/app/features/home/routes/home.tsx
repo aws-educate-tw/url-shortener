@@ -75,7 +75,7 @@ function CampaignPreview() {
 }
 
 export default function HomeRoute() {
-  if (getToken()) return <Navigate to="/dashboard/links" replace />;
+  if (getToken()) return <Navigate to="/dashboard/home" replace />;
 
   return (
     <div className="relative isolate mx-auto flex min-h-svh max-w-7xl flex-col px-4 sm:px-8 lg:px-16">

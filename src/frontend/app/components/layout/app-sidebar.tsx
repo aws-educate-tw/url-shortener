@@ -1,4 +1,4 @@
-import { Home, BarChart2, Link2 } from "lucide-react";
+import { Home, BarChart2, Link2, Megaphone } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -18,9 +18,14 @@ import { Link, useLocation } from "react-router-dom";
 // Menu items.
 const items = [
   {
+    title: "Home",
+    url: "/dashboard/home",
+    icon: Home,
+  },
+  {
     title: "Links",
     url: "/dashboard/links",
-    icon: Home,
+    icon: Link2,
   },
   {
     title: "Analytics",
@@ -30,7 +35,7 @@ const items = [
   {
     title: "Campaigns",
     url: "/campaigns",
-    icon: Link2,
+    icon: Megaphone,
   },
 ];
 
