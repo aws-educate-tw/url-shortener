@@ -232,6 +232,12 @@ for (const width of [320, 390, 1280]) {
       expect(new Set(writes.map((row) => row.short_code)).size).toBe(3);
       await expect(button("Copy link")).toHaveCount(2);
       await expect(page.getByLabel("Destination URL")).toBeDisabled();
+      const newsletter = page.getByRole("region", { name: "Newsletter" });
+      expect(writes[0].note).toBe("Spring & summer · Newsletter");
+      await newsletter.getByRole("button", { name: "Copy link" }).click();
+      await expect.poll(() => page.evaluate(() => window.copied)).toBe(
+        "https://" + writes[0].domain_name + "/" + writes[0].short_code
+      );
       if (phone) await checkTouchTargets(retry);
       await retry.click();
       await expect(page.getByText("3 of 3 created")).toBeVisible();

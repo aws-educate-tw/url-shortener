@@ -24,6 +24,7 @@ function newChannel(preset: Preset): Channel {
 }
 
 const domain = env.VITE_SHORT_DOMAIN;
+const shortOrigin = "https://" + domain;
 
 async function createLink(channel: Channel, url: string, campaign: string) {
   const session = getToken();
@@ -149,7 +150,7 @@ export function ChannelLinks({ presets, destination, tags, locked, setLocked }: 
         {rows.map(({ channel, url }) => {
           const { name, code, status } = channel;
           const created = status === "created";
-          const value = created ? `https://${domain}/${code}` : url;
+          const value = created ? new URL(code, shortOrigin).href : url;
           return (
             <section key={code} aria-label={name} className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t pt-3">
               <h3 className="text-sm font-medium [overflow-wrap:anywhere]">{name}</h3>
