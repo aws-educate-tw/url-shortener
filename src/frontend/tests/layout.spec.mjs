@@ -12,8 +12,7 @@ const link = {
 
 async function signedIn(page) {
   await page.addInitScript(() => {
-    if (location.pathname !== "/login")
-      localStorage.setItem("access_token", "fixture");
+    if (location.pathname !== "/login") localStorage.setItem("login_revision", "fixture");
   });
 }
 
@@ -31,6 +30,7 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.route("**/*", (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.pathname === "/api/auth/logout") return route.fulfill({ status: 204 });
     if (url.pathname.endsWith("/auth/users/me")) {
       return route.fulfill({
         json: { username: "Reader", email: "reader@example.org" },
@@ -279,7 +279,8 @@ for (const width of [320, 390, 1280]) {
         .poll(() => page.evaluate(() => window.copied))
         .toContain("utm_content=hero#agenda");
       await open.click();
-      await expect(page).toHaveURL("/dashboard/links");
+      await expect(page).toHaveURL("/login?view=links");
+      await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
     });
   });
 }
@@ -354,24 +355,81 @@ test.describe("dashboard states", () => {
     isMobile: true,
   });
 
-  test("the home route asks for sign-in without querying private data", async ({
+  test("the Links route asks for sign-in without querying private data", async ({
     page,
   }) => {
     const requests = [];
     page.on("request", (req) => {
       if (req.url().includes("/short-urls")) requests.push(req.url());
     });
-    await page.goto("/");
-    await expect(page).toHaveURL("/dashboard/links");
-    await expect(
-      page.getByText("Sign in to view your dashboard.")
-    ).toBeVisible();
-    await expect(page.getByRole("searchbox")).toHaveCount(0);
-    const login = page.getByRole("link", { name: "Sign in" });
-    await checkTouchTargets(login);
-    await login.click();
+    await page.goto("/dashboard/links");
+    await expect(page).toHaveURL("/login?view=links");
     await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
     expect(requests).toEqual([]);
+  });
+
+  test("dashboard deep links return to an allowed view after login", async ({ page }) => {
+    await page.goto("/dashboard/analytics?view=campaigns&next=https://example.org");
+    await page.route("**/api/auth/login", (route) => {
+      const req = route.request();
+      expect(req.headers()["x-amz-content-sha256"]).toMatch(/^[a-f0-9]{64}$/);
+      expect(req.headers().authorization).toBeUndefined();
+      return route.fulfill({ json: { revision: "new-login" } });
+    });
+    await page.getByLabel("Account", { exact: true }).fill("reader");
+    await page.getByLabel("Password").fill("fixture");
+    await page.getByRole("button", { name: "Login" }).click();
+    await expect(page).toHaveURL("/dashboard/analytics?view=campaigns");
+    await expect(page.getByRole("button", { name: "Account menu" })).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
+  });
+
+  test("signing in elsewhere preserves a guest draft without writing", async ({ page }) => {
+    let writes = 0;
+    page.on("request", (req) => { if (req.method() === "POST") writes++; });
+    await openChannels(page);
+    const other = await page.context().newPage();
+    await other.goto("/campaigns/presets.json");
+    await other.evaluate(() => localStorage.setItem("login_revision", "new-login"));
+    await expect(page.getByRole("button", { name: /Create .*links/i })).toBeVisible();
+    await expect(page.getByLabel("Destination URL")).toHaveValue(link.long_url);
+    expect(writes).toBe(0);
+    await other.evaluate(() => localStorage.removeItem("login_revision"));
+    await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  });
+
+  test("profile must succeed before the first private request", async ({ page }) => {
+    await signedIn(page);
+    let status = 503;
+    let reads = 0;
+    page.on("request", (req) => { if (req.url().includes("/short-urls")) reads++; });
+    await page.route("**/auth/users/me", (route) => route.fulfill({
+      status, json: status === 200 ? { username: "Reader", email: "reader@example.org" } : {},
+    }));
+    await page.goto("/dashboard/links");
+    await page.goto("/login");
+    await expect(page.getByText("Could not verify your account.")).toBeVisible();
+    status = 403;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("Access denied.")).toBeVisible();
+    expect(reads).toBe(0);
+    status = 200;
+    await page.reload();
+    await expect(page).toHaveURL("/dashboard/links");
+    await expect(page.getByRole("button", { name: "Create Link" })).toBeVisible();
+    expect(reads).toBeGreaterThan(0);
+  });
+
+  test("expired or malformed profiles never expose management controls", async ({ page }) => {
+    await signedIn(page);
+    let status = 200;
+    await page.route("**/auth/users/me", (route) => route.fulfill({ status, json: {} }));
+    await page.goto("/dashboard/links");
+    await expect(page.getByText("Could not verify your account.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Create Link" })).toHaveCount(0);
+    status = 401;
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText(/session has expired/i)).toBeVisible();
   });
 
   test("editing a note preserves disabled state and missing counts", async ({
@@ -458,7 +516,7 @@ test.describe("dashboard states", () => {
     await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
 
     await page.route("**/auth/login", (route) =>
-      route.fulfill({ json: { access_token: "second-fixture" } })
+      route.fulfill({ json: { revision: "second-fixture" } })
     );
     await page.route("**/short-urls?*", (route) =>
       route.fulfill({ json: { data: [] } })
@@ -481,7 +539,7 @@ test.describe("dashboard states", () => {
     await expect(page.getByText(/session has expired/i)).toBeVisible();
     await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
     expect(
-      await page.evaluate(() => localStorage.getItem("access_token"))
+      await page.evaluate(() => localStorage.getItem("login_revision"))
     ).toBeNull();
   });
 

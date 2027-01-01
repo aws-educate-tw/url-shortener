@@ -8,6 +8,7 @@ import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getToken } from "@/core/auth/token";
+import { useAccount } from "../auth/api/auth";
 import { env } from "@/core/config/env";
 import { createShortUrl, getShortUrl } from "../links/api/links";
 import { trackingLink, type CampaignTags } from "./links";
@@ -55,24 +56,12 @@ interface Props {
 
 export function ChannelLinks({ presets, destination, tags, locked, setLocked }: Props) {
   const [channels, setChannels] = useState<Channel[]>([]);
-  const [signedIn, setSignedIn] = useState(Boolean(getToken()));
+  const profile = useAccount();
+  const signedIn = profile.isSuccess;
   const queryClient = useQueryClient();
   const running = useRef(false);
 
-  useEffect(() => {
-    let session = getToken();
-    function syncLogin() {
-      if (getToken() === session) return;
-      if (session) return window.location.reload();
-      session = getToken();
-      setSignedIn(Boolean(session));
-    }
-    window.addEventListener("storage", syncLogin);
-    return () => {
-      running.current = false;
-      window.removeEventListener("storage", syncLogin);
-    };
-  }, []);
+  useEffect(() => () => { running.current = false; }, []);
 
   function toggle(preset: Preset) {
     setChannels(channels.some((row) => row.name === preset.name)
@@ -93,7 +82,7 @@ export function ChannelLinks({ presets, destination, tags, locked, setLocked }: 
     networkMode: "always",
     mutationFn: async () => {
       const session = getToken();
-      if (!session || running.current || !ready) return;
+      if (!signedIn || !session || running.current || !ready) return;
       running.current = true;
       setLocked(true);
       try {
