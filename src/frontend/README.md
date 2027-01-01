@@ -79,14 +79,16 @@ pnpm build
 This command generates static assets in the `build/client` directory.
 
 - `index.html`: The entry point for the SPA.
+- `campaigns/index.html`: The prerendered Campaigns dashboard route for existing links and the release probe.
+- `campaigns/presets.json`: A local copy of the separately released preset catalog.
 - `assets/`: Compiled JavaScript and CSS files.
 
 ### Preview Production Build
 
-To preview the built application locally, you can use a static file server like `serve`:
+To preview the static pages and the SPA fallback locally:
 
 ```bash
-npx serve build/client
+pnpm exec vite preview --outDir build/client
 ```
 
 ### Deployment (S3 + CloudFront)
@@ -102,11 +104,13 @@ Since the application is configured as a SPA (`ssr: false`), you can deploy it t
     ```
 
 2. **Upload to S3**:
-    Sync the contents of `build/client` to your S3 bucket.
+    For a new bucket, [seed the catalog](../../README.md#campaign-links) first. Keep
+    previous assets for rollback. Upload hashed assets before either HTML entry point.
 
     ```bash
-    export ENVIRONMENT=local-dev # or prod, dev, etc.
-    aws s3 sync build/client s3://${FRONTEND_BUCKET} --exclude "campaigns/*"
+    aws s3 sync build/client/assets "s3://${FRONTEND_BUCKET}/assets"
+    aws s3 cp build/client/campaigns/index.html "s3://${FRONTEND_BUCKET}/campaigns/index.html" --content-type text/html --cache-control no-cache
+    aws s3 cp build/client/index.html "s3://${FRONTEND_BUCKET}/index.html" --content-type text/html --cache-control no-cache
     ```
 
 3. **Create Invalidation**:
@@ -115,6 +119,10 @@ Since the application is configured as a SPA (`ssr: false`), you can deploy it t
     ```bash
     aws cloudfront create-invalidation --distribution-id YOUR_DISTRIBUTION_ID --paths "/*"
     ```
+
+    Open `/campaigns` and `/campaigns/index.html`, verify the form, and check that
+    the live presets load. To roll back, restore both previous HTML files and repeat
+    the invalidation. Leave the live preset catalog unchanged.
 
 ### Type Checking
 

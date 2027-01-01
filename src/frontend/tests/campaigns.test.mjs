@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { trackingLink } from "../public/campaigns/links.mjs";
+import { trackingLink } from "../app/features/campaigns/links.ts";
 
 test("preserves fragments and unrelated repeated parameters", () => {
   const url = new URL(trackingLink("https://example.org/path?a=1&a=2#agenda", { campaign: "Taiwan & friends" }));

@@ -11,8 +11,9 @@ import {
   SidebarMenuItem,
   SidebarRail,
   SidebarTrigger,
+  useSidebar,
 } from "@/components/ui/sidebar";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 
 // Menu items.
 const items = [
@@ -26,9 +27,18 @@ const items = [
     url: "/dashboard/analytics",
     icon: BarChart2,
   },
+  {
+    title: "Campaigns",
+    url: "/campaigns",
+    icon: Link2,
+  },
 ];
 
 export function AppSidebar() {
+  const { pathname } = useLocation();
+  const { setOpenMobile } = useSidebar();
+  const currentPath = pathname.replace(/\/index\.html$|\/$/, "");
+
   return (
     <Sidebar collapsible="icon">
       <SidebarHeader>
@@ -47,22 +57,24 @@ export function AppSidebar() {
             <SidebarMenu>
               {items.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild tooltip={item.title}>
-                    <Link to={item.url}>
+                  <SidebarMenuButton
+                    asChild
+                    tooltip={item.title}
+                    isActive={currentPath === item.url}
+                  >
+                    <Link
+                      to={item.url}
+                      aria-current={
+                        currentPath === item.url ? "page" : undefined
+                      }
+                      onClick={() => setOpenMobile(false)}
+                    >
                       <item.icon />
                       <span>{item.title}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
-              <SidebarMenuItem>
-                <SidebarMenuButton asChild tooltip="Campaigns">
-                  <a href="/campaigns/index.html">
-                    <Link2 />
-                    <span>Campaigns</span>
-                  </a>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

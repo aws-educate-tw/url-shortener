@@ -2,7 +2,7 @@ import typescript from "@typescript-eslint/eslint-plugin";
 import parser from "@typescript-eslint/parser";
 
 export default [{
-  files: ["app/**/*.{ts,tsx}", "public/campaigns/**/*.mjs", "tests/**/*.mjs"],
+  files: ["app/**/*.{ts,tsx}", "tests/**/*.mjs"],
   plugins: { "@typescript-eslint": typescript },
   languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
   rules: {

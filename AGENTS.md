@@ -19,10 +19,11 @@ For a regression, add a failing test, fix the behavior and record the passing ch
 
 ## Where to work
 
-- `src/frontend/app` is the React Router dashboard. Follow the existing TypeScript feature
-  folders and HTTP client. `src/frontend/public/campaigns` is static browser code.
-  Keep link previews local, preserve unrelated query values and fragments, and put regression
-  tests in `src/frontend/tests`.
+- Add dashboard pages under `src/frontend/app/features` using React Router, TypeScript,
+  the shared dashboard layout, shadcn/ui components and Tailwind theme tokens. Compare
+  with Links and Analytics in both themes and at mobile widths. Keep only the live
+  preset catalog under `src/frontend/public/campaigns`. Keep previews local, preserve
+  unrelated query values and fragments, and put regression tests in `src/frontend/tests`.
 - `src/url_service` and `src/redirect_service` contain separate Go Lambda modules.
   Wire dependencies in `cmd`, keep business rules in `internal/service`, and keep AWS calls
   in adapters. Test with a small repository fake instead of writing production data.

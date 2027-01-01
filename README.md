@@ -16,19 +16,20 @@ A source release does not imply that a hosted dashboard or API has been deployed
 
 ## Campaign links
 
-Open `/campaigns/index.html` to create a tagged URL. Pick a preset or enter a source
+Open **Campaigns** in the dashboard or visit `/campaigns/index.html` without signing in.
+Pick a preset or enter a source
 and medium, then give the campaign a name. Existing query parameters and fragments
 are preserved. An entered tag replaces any previous values for that tag. The preview
-runs in the browser without sending the destination to a server. Use **Copy link & open Links**
+runs in the browser without sending the destination to a server. Use **Copy & open Links**
 and paste into **Create Link** to shorten it. Avoid signed URLs, where any change to the
 query string can invalidate the signature.
 
 Run `node --test src/frontend/tests/campaigns.test.mjs` for the link builder.
-For the initial standalone deployment, set `FRONTEND_BUCKET` and `FRONTEND_ORIGIN`
-(an HTTPS origin) privately and run `python3 scripts/publish_campaigns.py` with the AWS CLI
-configured. It reads five files from the checked-out commit, uses create-only uploads,
-and verifies the served bytes and media types. Publish the HTML last. A conflicting
-existing object stops the release. Keep `campaigns/` out of destructive dashboard syncs.
+The [dashboard build](src/frontend/README.md#deployment-s3--cloudfront) generates both
+HTML entry points. For a new bucket, set `FRONTEND_BUCKET` and `FRONTEND_ORIGIN` (an HTTPS
+origin) privately and run `python3 scripts/publish_campaigns.py` from a reviewed commit
+to seed the preset catalog. It verifies the served JSON and never replaces an existing
+object. Subsequent catalog releases are independent of the dashboard.
 
 ## Contributing
 
