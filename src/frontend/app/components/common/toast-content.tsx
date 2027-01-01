@@ -1,6 +1,7 @@
 import { X } from "lucide-react";
 import { ReactNode } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 
 interface ToastContentProps {
   t: string | number;
@@ -25,12 +26,16 @@ export function ToastContent({
           <h3 className="font-medium">{title}</h3>
           <div className="mt-2 text-sm text-muted-foreground">{children}</div>
         </div>
-        <button
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Dismiss notification"
           onClick={() => toast.dismiss(t)}
-          className="absolute right-2 top-2 rounded-md p-1 text-foreground/50 transition-opacity hover:text-foreground focus:opacity-100 focus:outline-none focus:ring-2"
+          className="absolute right-2 top-2 h-6 w-6 text-foreground/50 hover:text-foreground"
         >
           <X className="h-4 w-4" />
-        </button>
+        </Button>
       </div>
       {/* Progress Bar */}
       <div className="absolute bottom-0 left-0 h-1 w-full bg-muted">

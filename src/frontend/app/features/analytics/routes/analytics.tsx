@@ -277,7 +277,7 @@ export default function AnalyticsRoute() {
       <ToastContent
         t={t}
         title="Layout Saved"
-        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle2 className="h-5 w-5 text-success" />}
       >
         Your dashboard layout has been successfully saved.
       </ToastContent>
@@ -291,7 +291,7 @@ export default function AnalyticsRoute() {
       <ToastContent
         t={t}
         title="Layout Reset"
-        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle2 className="h-5 w-5 text-success" />}
       >
         Dashboard layout has been reset to default.
       </ToastContent>
@@ -308,7 +308,7 @@ export default function AnalyticsRoute() {
       <ToastContent
         t={t}
         title="Config Copied"
-        icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle2 className="h-5 w-5 text-success" />}
       >
         Dashboard configuration copied to clipboard.
       </ToastContent>

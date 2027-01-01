@@ -124,7 +124,7 @@ export default function LinksRoute() {
         <ToastContent
           t={t}
           title="Success"
-          icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+          icon={<CheckCircle className="h-5 w-5 text-success" />}
         >
           <div className="flex flex-col gap-2">
             <p>Link created successfully</p>
@@ -176,7 +176,7 @@ export default function LinksRoute() {
         <ToastContent
           t={t}
           title="Success"
-          icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+          icon={<CheckCircle className="h-5 w-5 text-success" />}
         >
           Link updated successfully
         </ToastContent>
@@ -207,7 +207,7 @@ export default function LinksRoute() {
         <ToastContent
           t={t}
           title="Success"
-          icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+          icon={<CheckCircle className="h-5 w-5 text-success" />}
         >
           Link deleted successfully
         </ToastContent>
@@ -272,7 +272,7 @@ export default function LinksRoute() {
       <ToastContent
         t={t}
         title="Success"
-        icon={<CheckCircle className="h-5 w-5 text-green-500" />}
+        icon={<CheckCircle className="h-5 w-5 text-success" />}
       >
         Copied to clipboard
       </ToastContent>

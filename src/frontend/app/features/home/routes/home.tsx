@@ -65,7 +65,7 @@ export default function HomeRoute() {
                 <ToastContent
                   t={t}
                   title="Short URL Created"
-                  icon={<CheckCircle2 className="h-5 w-5 text-green-500" />}
+                  icon={<CheckCircle2 className="h-5 w-5 text-success" />}
                   duration={5000}
                 >
                   <div className="flex flex-col gap-2">

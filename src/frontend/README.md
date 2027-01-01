@@ -14,6 +14,49 @@ This is the frontend application for the URL Shortener project, built with **Rea
 - **Form Handling**: [React Hook Form](https://react-hook-form.com/) + [Zod](https://zod.dev/)
 - **Build Tool**: [Vite](https://vitejs.dev/)
 
+## Frontend standards
+
+Before building a page, open [Links](app/features/links/routes/links.tsx) for forms
+and tables or [Analytics](app/features/analytics/routes/analytics.tsx) for filters
+and charts. Name the reference in the PR. Start from its layout and controls.
+
+### Page design
+
+- Register a TypeScript feature route in [app/routes.ts](app/routes.ts) under
+  [DashboardLayout](app/components/layout/dashboard-layout.tsx). The layout supplies
+  navigation, the header and the theme switcher. Login is the only standalone route.
+  Use React Router `Link` for app navigation and anchors for external destinations.
+- Follow the existing page rhythm. Start with `flex flex-col gap-4 p-4 md:p-8`,
+  an `h2` using `text-2xl font-bold tracking-tight` and a short
+  `text-muted-foreground` description. Account for outer layout padding on mobile.
+  Wrap filters and actions before they can push the page wider than the viewport.
+- Check [shared controls](app/components/ui) first. Use the existing Button variants,
+  Input, Label, Select and Textarea. Keep one primary action per task, label icon
+  buttons, associate field errors with inputs and keep visible keyboard focus.
+  Use React Hook Form and Zod for forms that need validation.
+- Use semantic utilities such as `bg-card`, `text-foreground`, `text-success` and
+  `text-destructive`. Use `--chart-1` through `--chart-5` for series. Define new
+  shared colors for both themes in [globals.css](app/styles/globals.css) and map
+  them in [tailwind.config.ts](tailwind.config.ts).
+- Keep UI state local. Use TanStack Query and the existing API client for server
+  data. Design loading, empty, error and success states. Keep destinations and
+  tokens out of logs, screenshots and navigation URLs. Use synthetic fixtures.
+
+### Checks before review
+
+Run `pnpm lint`, `node --test tests/campaigns.test.mjs`, `pnpm typecheck` and
+`pnpm build` from this directory. CI runs the same commands.
+
+| Check | What it covers |
+| --- | --- |
+| [UI tests](tests/ui-policy.test.mjs) | Public assets can include data, fonts and images. HTML, scripts and stylesheets cannot live in `public/`. App code uses TypeScript. Dashboard pages share the registered layout. |
+| [ESLint](eslint.config.mjs) | Feature and layout code uses shared controls, router links for local paths and semantic colors. Literal colors, local stylesheets and direct Radix imports are checked. Hidden inputs, chart variables and the existing grid styles are supported. |
+| Visual review | Compare the change with its reference at 375 px and 1280 px in light and dark mode. Check navigation, headings, spacing, action hierarchy, keyboard focus, long content and relevant UI states. Record the results and any gaps in the PR. |
+
+Lint can check literal JSX. Review computed classes and the rendered result in the
+browser. Use public-safe screenshots or reproducible steps. Include a failing
+and a passing example when changing a UI rule.
+
 ## Project Structure
 
 The project follows a standard React Router v7 structure with a feature-based organization in `app/`.

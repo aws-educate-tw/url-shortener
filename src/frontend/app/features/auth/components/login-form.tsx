@@ -88,7 +88,9 @@ export function LoginForm() {
               )}
             />
             {error && (
-              <div className="text-sm text-red-500 text-center">{error}</div>
+              <div role="alert" className="text-center text-sm text-destructive">
+                {error}
+              </div>
             )}
             <Button
               type="submit"

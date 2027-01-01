@@ -19,11 +19,11 @@ For a regression, add a failing test, fix the behavior and record the passing ch
 
 ## Where to work
 
-- Add dashboard pages under `src/frontend/app/features` using React Router, TypeScript,
-  the shared dashboard layout, shadcn/ui components and Tailwind theme tokens. Compare
-  with Links and Analytics in both themes and at mobile widths. Keep only the live
-  preset catalog under `src/frontend/public/campaigns`. Keep previews local, preserve
-  unrelated query values and fragments, and put regression tests in `src/frontend/tests`.
+- Before UI work, read the [frontend standards](src/frontend/README.md#frontend-standards)
+  and open the closest existing screen. Reuse the React Router layout, shadcn/ui controls
+  and Tailwind tokens. Run `pnpm lint` and record the visual checks in the PR.
+  Keep only the preset catalog in `src/frontend/public/campaigns`. Build previews locally
+  and preserve unrelated query values and fragments.
 - `src/url_service` and `src/redirect_service` contain separate Go Lambda modules.
   Wire dependencies in `cmd`, keep business rules in `internal/service`, and keep AWS calls
   in adapters. Test with a small repository fake instead of writing production data.
@@ -65,7 +65,8 @@ Run the public-file scan **before pushing**. CI cannot undo publication. The req
 | Public files | `check_public.py` scans the index and new revisions for private paths and credential patterns | Identifiers, logs, PR text and screenshots |
 | Serverless billing | `lint_terraform.py` checks resources, module sources and versions, DynamoDB billing and Lambda capacity | Module internals, idle costs and billing units |
 | Infrastructure | `lint_terraform.py` checks S3 flags and default tags. Terraform checks formatting and validates changed stacks | IAM, state boundaries and saved plan before apply |
-| Application | ESLint, typecheck, campaign tests, gofmt, vet, Go tests and both builds | Existing patterns, simplicity, dependencies and data handling |
+| Dashboard | `pnpm lint` checks public files, route placement, shared controls and literal colors | Compare desktop and mobile with the reference screen in both themes, including focus and overflow |
+| Application | Typecheck, campaign tests, gofmt, vet, Go tests and both builds | Existing patterns, simplicity, dependencies and data handling |
 | Releases | Delivery tests in CI. Independent workflow checks revision, CI result, review and single-preset diff | Decide on every other change, including code, policy and infrastructure |
 
 ## Local checks
