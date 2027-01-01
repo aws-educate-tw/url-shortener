@@ -66,11 +66,6 @@ func (h *LambdaHandler) Handle(ctx context.Context, req events.APIGatewayProxyRe
 		domainName = getHeader(req.Headers, "Host")
 	}
 
-	reqLogger = reqLogger.With(
-		slog.String("short_code", shortCode),
-		slog.String("domain_name", domainName),
-	)
-
 	if shortCode == "" {
 		reqLogger.Warn("Missing short code")
 		return h.errorResponse(http.StatusBadRequest, "MISSING_CODE", "Short code is required"), nil
@@ -86,6 +81,9 @@ func (h *LambdaHandler) Handle(ctx context.Context, req events.APIGatewayProxyRe
 		if errors.Is(err, service.ErrNotFound) {
 			reqLogger.Warn("Short URL not found")
 			return h.errorResponse(http.StatusNotFound, "NOT_FOUND", "Short URL not found"), nil
+		}
+		if errors.Is(err, service.ErrInactive) {
+			return h.errorResponse(http.StatusGone, "INACTIVE", "Short URL is inactive"), nil
 		}
 		if errors.Is(err, service.ErrExpired) {
 			reqLogger.Warn("Short URL expired")
@@ -113,12 +111,13 @@ func (h *LambdaHandler) Handle(ctx context.Context, req events.APIGatewayProxyRe
 	// We use the same context, but the adapter handles timeout internally
 	h.analytics.Send(ctx, event)
 
-	reqLogger.Info("Redirect success", "long_url", longURL)
+	reqLogger.Info("Redirect success")
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusFound,
 		Headers: map[string]string{
-			"Location": longURL,
+			"Location":      longURL,
+			"Cache-Control": "no-store",
 		},
 	}, nil
 }
@@ -135,7 +134,8 @@ func (h *LambdaHandler) errorResponse(statusCode int, code, message string) even
 		StatusCode: statusCode,
 		Body:       string(body),
 		Headers: map[string]string{
-			"Content-Type": "application/json",
+			"Content-Type":  "application/json",
+			"Cache-Control": "no-store",
 		},
 	}
 }

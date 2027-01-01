@@ -28,6 +28,7 @@ type ShortURLItem struct {
 	ShortCode  string `dynamodbav:"short_code"`
 	LongURL    string `dynamodbav:"long_url"`
 	CreatedAt  string `dynamodbav:"created_at"`
+	IsActive   *bool  `dynamodbav:"is_active,omitempty"`
 	ExpireAt   string `dynamodbav:"expire_at,omitempty"`
 	Notes      string `dynamodbav:"notes,omitempty"`
 }
@@ -62,6 +63,7 @@ func (r *DynamoDBRepository) Get(ctx context.Context, domainName string, shortCo
 		LongURL:    item.LongURL,
 		CreatedAt:  item.CreatedAt,
 		ExpireAt:   item.ExpireAt,
+		IsActive:   item.IsActive,
 		Notes:      item.Notes,
 	}, nil
 }

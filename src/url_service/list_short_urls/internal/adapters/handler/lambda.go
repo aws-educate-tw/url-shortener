@@ -53,7 +53,7 @@ func (h *LambdaHandler) Handle(ctx context.Context, req events.APIGatewayProxyRe
 
 	result, err := h.service.ListShortURLs(ctx, domainName, limit, nextToken, sortOrder)
 	if err != nil {
-		h.logger.Error("failed to list short urls", "error", err, "domain", domainName)
+		h.logger.Error("failed to list short urls")
 		return h.errorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error"), nil
 	}
 

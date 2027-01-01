@@ -2,12 +2,16 @@ package service
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/url"
 	"time"
 
 	"github.com/aws-educate-tw/url-shortener/src/url_service/create_short_url/internal/domain"
 	gonanoid "github.com/matoous/go-nanoid/v2"
 )
+
+var ErrInvalidLink = errors.New("invalid destination or expiry")
 
 type ShortenerService struct {
 	repo              domain.ShortURLRepository
@@ -39,6 +43,16 @@ type CreateShortURLResponse struct {
 }
 
 func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortURLRequest) (*CreateShortURLResponse, error) {
+	destination, err := url.Parse(req.LongURL)
+	if err != nil || destination.Hostname() == "" || (destination.Scheme != "http" && destination.Scheme != "https") || destination.User != nil {
+		return nil, ErrInvalidLink
+	}
+	if req.ExpireAt != "" {
+		if _, err := time.Parse(time.RFC3339, req.ExpireAt); err != nil {
+			return nil, ErrInvalidLink
+		}
+	}
+
 	shortCode := req.ShortCode
 	if shortCode == "" {
 		id, err := gonanoid.New(6)
@@ -64,7 +78,7 @@ func (s *ShortenerService) CreateShortURL(ctx context.Context, req CreateShortUR
 		Note:       req.Note,
 	}
 
-	err := s.repo.Create(ctx, shortURL)
+	err = s.repo.Create(ctx, shortURL)
 	if err != nil {
 		return nil, err
 	}
