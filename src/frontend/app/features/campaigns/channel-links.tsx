@@ -193,6 +193,13 @@ export function ChannelLinks({ presets, destination, tags, locked, setLocked }: 
               `Create ${rows.length} ${rows.length === 1 ? "link" : "links"}`}
           </Button>
         )}
+        {locked && remaining.length === 0 && (
+          <Button asChild className="h-11">
+            <Link to={`/dashboard/analytics?view=campaigns&short_code=${channels[0].code}`} target="_blank" rel="noopener noreferrer">
+              <BarChart2 />Compare channels
+            </Link>
+          </Button>
+        )}
         {locked && (
           <Button type="button" variant="outline" className="h-11" disabled={create.isPending}
             onClick={() => { setChannels([]); setLocked(false); }}>
