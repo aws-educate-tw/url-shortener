@@ -545,3 +545,83 @@ test.describe("dashboard states", () => {
     expect(saved.widgets.some((widget) => widget.id === "avg-ctr")).toBe(false);
   });
 });
+
+function campaignLink(short_code, source, medium, path = "/workshop", name = "Spring") {
+  const url = new URL(path, link.long_url);
+  url.search = new URLSearchParams({ utm_campaign: name, utm_source: source, utm_medium: medium });
+  return { ...link, short_code, long_url: url.href };
+}
+
+async function campaignData(page) {
+  const state = { queries: [], failPage: false, failClicks: false };
+  const pages = [
+    [campaignLink("first", "newsletter", "email"), campaignLink("other", "newsletter", "email", "/other")],
+    [campaignLink("social", "linkedin", "social"), link],
+    [campaignLink("second", "newsletter", "email"), campaignLink("print", "poster", "qr")],
+  ];
+  await page.route("**/short-urls?*", (route) => {
+    const i = Number(new URL(route.request().url()).searchParams.get("next_token"));
+    if (state.failPage && i === 1) return route.fulfill({ status: 503, json: {} });
+    return route.fulfill({ json: { data: pages[i], next_last_evaluated_key: i < 2 ? String(i + 1) : null } });
+  });
+  await page.route("**/analytics/query", (route) => {
+    state.queries.push(route.request().postDataJSON());
+    if (state.failClicks) return route.fulfill({ status: 503, json: {} });
+    const data = Array.from({ length: 100 }, (_, i) => ({ short_code: "extra-" + i, clicks: 5 }));
+    data.push({ short_code: "first", clicks: 2 }, { short_code: "second", clicks: 1 }, { short_code: "social", clicks: 1 });
+    return route.fulfill({ json: { data } });
+  });
+  return state;
+}
+
+for (const width of [320, 390, 1280]) {
+  test(`campaign comparison across pages at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: width < 390 ? 480 : 800 });
+    await signedIn(page);
+    const state = await campaignData(page);
+    await page.goto("/dashboard/analytics?view=campaigns");
+    const choose = page.getByRole("combobox", { name: "Campaign" });
+    const refresh = page.getByRole("button", { name: "Refresh" });
+    await expect(choose).toBeEnabled();
+    expect(state.queries).toHaveLength(0);
+    await choose.click();
+    await page.getByRole("option", { name: /workshop/ }).click();
+    const channels = page.locator("summary");
+    await expect(channels).toHaveCount(3);
+    await expect(channels.nth(0)).toContainText("2 links");
+    for (const [i, value] of ["3 clicks75%", "1 click25%", "0 clicks0%"].entries()) {
+      await expect(channels.nth(i)).toContainText(value);
+    }
+    await expect(page.getByText("4", { exact: true })).toBeVisible();
+    await fits(page, choose, refresh, ...await channels.all());
+    if (width < 768) await checkTouchTargets(choose, refresh, ...await channels.all());
+    await channels.first().press("Enter");
+    await expect(page.getByRole("link", { name: "second" })).toHaveAttribute("href", /short_code=second/);
+    await choose.click();
+    await page.getByRole("option", { name: /other/ }).click();
+    await expect(channels).toHaveCount(1);
+    await expect(channels.first()).toContainText("0 clicks—");
+    expect(state.queries).toHaveLength(1);
+    expect(state.queries[0].queries[0]).toMatchObject({ view: { type: "PIE" }, group_by: ["short_code"] });
+  });
+}
+
+test("campaign comparison never substitutes zero for failed requests", async ({ page }) => {
+  await signedIn(page);
+  const state = await campaignData(page);
+  state.failPage = true;
+  await page.goto("/dashboard/analytics?view=campaigns&short_code=first");
+  await expect(page.getByRole("alert")).toContainText("Could not load all links");
+  await expect(page.getByText("Total clicks")).toHaveCount(0);
+  expect(state.queries).toHaveLength(0);
+  const refresh = page.getByRole("button", { name: "Refresh" });
+  state.failPage = false;
+  state.failClicks = true;
+  await refresh.click();
+  await expect(page.getByRole("alert")).toContainText("Clicks unavailable");
+  await expect(page.locator("summary")).toHaveCount(3);
+  await expect(page.getByText("0 clicks")).toHaveCount(0);
+  state.failClicks = false;
+  await refresh.click();
+  await expect(page.getByText("4", { exact: true })).toBeVisible();
+});

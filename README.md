@@ -30,6 +30,12 @@ in each note. Each result has its own **Copy link** and **Analytics** actions.
 Use **Retry remaining** before leaving or refreshing the page. The draft lives only
 in this tab. Anyone with a link can see the tags, so keep sensitive data out of them.
 
+In **Analytics**, choose **Compare channels** and select a campaign. The report combines
+saved links with the same campaign name and destination after removing UTM parameters.
+Expand a source and medium pair to inspect individual links. Shares use campaign clicks
+as the denominator. Deleted links are excluded and earlier clicks follow the current
+tags of each short code. Use **Refresh** after allowing a few minutes for new clicks.
+
 Run `node --test src/frontend/tests/campaigns.test.mjs` for the link builder.
 The [dashboard build](src/frontend/README.md#deployment-s3--cloudfront) generates both
 HTML entry points. For a new bucket, set `FRONTEND_BUCKET` and `FRONTEND_ORIGIN` (an HTTPS

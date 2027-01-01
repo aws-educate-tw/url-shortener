@@ -1,6 +1,6 @@
 import { env } from "@/core/config/env";
 import { useState, useMemo } from "react";
-import { useSearchParams } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { format, startOfDay, endOfDay, subDays, subHours } from "date-fns";
 import {
   Calendar as CalendarIcon,
@@ -40,6 +40,7 @@ import {
   DASHBOARD_CONFIG_VERSION,
 } from "../config/dashboard";
 import { ChartWidget } from "../components/chart-widget";
+import { CampaignReport } from "../components/campaign-report";
 import { AnalyticsFilters } from "../components/analytics-filters";
 import { ToastContent } from "@/components/common/toast-content";
 
@@ -47,6 +48,15 @@ const STORAGE_KEY = "analytics-dashboard-config";
 
 export default function AnalyticsRoute() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const comparing = searchParams.get("view") === "campaigns";
+  const switchView = new URLSearchParams(searchParams);
+  if (comparing) {
+    switchView.delete("view");
+    switchView.delete("short_code");
+  } else {
+    switchView.set("view", "campaigns");
+    switchView.delete("domain");
+  }
   const shortCodeFilter = searchParams.get("short_code");
   const domainFilter = searchParams.get("domain") || env.VITE_SHORT_DOMAIN;
 
@@ -145,6 +155,13 @@ export default function AnalyticsRoute() {
     }
     setSearchParams(newParams);
   };
+
+  function refreshPreset() {
+    if (!selectedPreset || !date?.from || !date.to) return;
+    const to = new Date();
+    const from = new Date(to.getTime() - (date.to.getTime() - date.from.getTime()));
+    handlePresetSelect({ from, to }, selectedPreset);
+  }
 
   const handleFilterChange = (filters: {
     domain: string;
@@ -308,17 +325,20 @@ export default function AnalyticsRoute() {
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Analytics</h2>
           <p className="text-muted-foreground">
-            Overview of your link performance.
+            {comparing ? "Compare clicks across campaign channels." : "Overview of your link performance."}
           </p>
         </div>
         <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-2 sm:flex sm:flex-wrap sm:items-center">
-          <AnalyticsFilters
+          <Button asChild variant="outline" className={cn("h-11 md:h-10", !comparing && "col-span-2")}>
+            <Link to={{ search: switchView.toString() }}>{comparing ? "Link overview" : "Compare channels"}</Link>
+          </Button>
+          {!comparing && <AnalyticsFilters
             className="h-11 px-3 md:h-10"
             domain={domainFilter}
             shortCode={shortCodeFilter || undefined}
             onFilterChange={handleFilterChange}
-          />
-          {!compact && (
+          />}
+          {!comparing && !compact && (
             <div className="mr-2 flex items-center gap-1">
               <Button
                 variant="outline"
@@ -501,7 +521,13 @@ export default function AnalyticsRoute() {
       </div>
 
       <div ref={containerRef} className="w-full">
-        {mounted &&
+        {comparing ? (
+          <CampaignReport
+            dateRange={date}
+            timezone={timezone}
+            refreshPreset={selectedPreset ? refreshPreset : undefined}
+          />
+        ) : mounted &&
           (compact ? (
             <div className="grid grid-cols-1 gap-4 [&_.chart-drag-handle]:hidden">
               {cards}

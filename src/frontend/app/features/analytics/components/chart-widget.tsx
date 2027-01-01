@@ -39,8 +39,8 @@ interface AnalyticsResponse {
   };
 }
 
-const fetchAnalytics = async (
-  config: DashboardWidget,
+export const fetchAnalytics = async (
+  config: Pick<DashboardWidget, "type" | "query">,
   filters?: Record<string, string>,
   dateRange?: DateRange,
   timezone: string = "UTC"
