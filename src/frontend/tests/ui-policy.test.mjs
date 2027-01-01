@@ -44,7 +44,6 @@ test("the dashboard owns all pages except the standalone login", () => {
     "Register dashboard pages inside DashboardLayout"
   );
   for (const page of dashboard.children) {
-    if (page.file === "routes/test-loading.tsx") continue;
     assert.match(
       page.file,
       /^features\/[^/]+\/routes\/.+\.tsx$/,
@@ -58,6 +57,20 @@ test("the dashboard owns all pages except the standalone login", () => {
         route.file === "features/auth/routes/login.tsx" &&
         !route.children,
       `Register ${route.file} inside DashboardLayout in app/routes.ts`
+    );
+  }
+});
+
+test("features use typed data and keep request values out of the console", async () => {
+  for (const [source, rule] of [
+    ["const row: any = {};", "@typescript-eslint/no-explicit-any"],
+    ["console.error(error);", "no-console"],
+  ]) {
+    const [result] = await eslint.lintText(source, { filePath: feature });
+    assert.ok(
+      result.messages.some(
+        ({ ruleId, severity }) => ruleId === rule && severity === 2
+      )
     );
   }
 });

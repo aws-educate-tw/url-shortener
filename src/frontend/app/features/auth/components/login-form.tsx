@@ -1,7 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation } from "@tanstack/react-query";
-import { useNavigate } from "react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useSearchParams } from "react-router";
 import { login, loginSchema, type LoginCredentials } from "../api/auth";
 import { setToken } from "@/core/auth/token";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,13 @@ import { useState } from "react";
 
 export function LoginForm() {
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [params] = useSearchParams();
+  const [error, setError] = useState<string | null>(
+    params.get("expired") === "1"
+      ? "Your session has expired. Sign in again."
+      : null
+  );
 
   const form = useForm<LoginCredentials>({
     resolver: zodResolver(loginSchema),
@@ -32,15 +38,12 @@ export function LoginForm() {
   const mutation = useMutation({
     mutationFn: login,
     onSuccess: (data) => {
+      queryClient.clear();
       setToken(data.access_token);
-      navigate("/"); // Redirect to home after login
+      navigate("/dashboard/links", { replace: true });
     },
-    onError: (err: any) => {
-      console.error("Login failed", err);
-      setError(
-        err.response?.data?.message ||
-          "Login failed. Please check your credentials."
-      );
+    onError: () => {
+      setError("Login failed. Check your credentials and try again.");
     },
   });
 
@@ -88,13 +91,16 @@ export function LoginForm() {
               )}
             />
             {error && (
-              <div role="alert" className="text-center text-sm text-destructive">
+              <div
+                role="alert"
+                className="text-center text-sm text-destructive"
+              >
                 {error}
               </div>
             )}
             <Button
               type="submit"
-              className="w-full"
+              className="h-11 w-full md:h-10"
               disabled={mutation.isPending}
             >
               {mutation.isPending ? "Logging in..." : "Login"}

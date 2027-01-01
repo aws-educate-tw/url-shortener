@@ -13,7 +13,7 @@ export default [{
   plugins: { "@typescript-eslint": typescript },
   languageOptions: { parser, parserOptions: { ecmaFeatures: { jsx: true } } },
   rules: {
-    "@typescript-eslint/no-explicit-any": "warn",
+    "@typescript-eslint/no-explicit-any": "error",
     "no-constant-binary-expression": "error",
     "no-dupe-else-if": "error",
     "no-duplicate-case": "error",
@@ -30,6 +30,7 @@ export default [{
   files: ["app/{features,components,routes}/**/*.{ts,tsx}"],
   ignores: ["app/components/ui/**"],
   rules: {
+    "no-console": "error",
     "no-restricted-imports": ["error", {
       patterns: [
         {

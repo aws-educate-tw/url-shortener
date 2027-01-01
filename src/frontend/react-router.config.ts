@@ -28,7 +28,7 @@ export default {
       `connect-src 'self' ${new URL(VITE_API_URL).origin} ${new URL(VITE_AUTH_API_URL).origin}`,
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' data: https://ui-avatars.com",
+      "img-src 'self' data:",
     ].join("; ");
     const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}"/>`;
     await writeFile(file, html.replace("<head>", "<head>" + meta));

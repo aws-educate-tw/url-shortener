@@ -6,7 +6,11 @@ import { toZonedTime, fromZonedTime } from "date-fns-tz";
 import { DashboardWidget } from "../config/dashboard";
 import { ScalarWidget } from "./scalar-widget";
 import { TimeseriesWidget } from "./timeseries-widget";
-import { TableWidget } from "./table-widget";
+import {
+  TableWidget,
+  type AnalyticsRow,
+  type TableWidgetProps,
+} from "./table-widget";
 import { PieWidget } from "./pie-widget";
 import { BarListWidget } from "./bar-list-widget";
 import { apiClient } from "@/core/http/axios";
@@ -22,8 +26,7 @@ interface ChartWidgetProps {
 }
 
 interface AnalyticsResponse {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  data: any[];
+  data: AnalyticsRow[];
   meta: {
     metric: string;
     view: string;
@@ -98,17 +101,16 @@ const fetchAnalytics = async (
   // If we switched to SCALAR, we need to inject the filtered values back into the response
   // so that the Table/Pie widgets can render correctly (they expect the dimension keys).
   if (effectiveViewType === "SCALAR" && config.type !== "SCALAR") {
-    const enrichedData = (response.data.data || []).map(
-      (item: Record<string, any>) => {
-        const newItem = { ...item };
-        config.query.group_by?.forEach((field) => {
-          if (activeFilters[field]) {
-            newItem[field] = activeFilters[field];
-          }
-        });
-        return newItem;
-      }
-    );
+    const enrichedData = (response.data.data || []).map((item) => {
+      const newItem = { ...item };
+      config.query.group_by?.forEach((field) => {
+        if (activeFilters[field]) {
+          newItem[field] = activeFilters[field];
+        }
+      });
+      newItem.clicks = item.value;
+      return newItem;
+    });
     return { ...response.data, data: enrichedData };
   }
 
@@ -129,6 +131,7 @@ export function ChartWidget({
   } = useQuery({
     queryKey: ["analytics", config.id, filters, dateRange, timezone],
     queryFn: () => fetchAnalytics(config, filters, dateRange, timezone),
+    retry: false,
     enabled: !!dateRange?.from, // Only fetch if date range is selected
   });
 
@@ -158,29 +161,12 @@ export function ChartWidget({
     const hasData = response.data && response.data.length > 0;
 
     if (config.type === "SCALAR") {
-      const rawValue = (response.data || [])[0]?.value || 0;
-      let formattedValue = String(rawValue);
-      let subtext = "";
-
-      // Frontend formatting logic (would usually be based on metric type metadata)
-      if (config.id === "total-clicks") {
-        formattedValue = Number(rawValue).toLocaleString();
-        // subtext = "+20.1% from last month"; // TODO: Calculate comparison
-      } else if (config.id === "active-links") {
-        // subtext = "+15 new links this week";
-      } else if (config.id === "avg-ctr") {
-        formattedValue = `${rawValue}%`;
-        // subtext = "+0.2% from last month";
-      } else if (config.id === "top-referrer") {
-        // subtext = "45% of total traffic";
-      }
-
+      const value = response.data?.[0]?.value;
       return (
         <ScalarWidget
           title={config.title}
           description={config.description}
-          value={formattedValue}
-          subtext={subtext}
+          value={value == null ? "—" : Number(value).toLocaleString()}
           className={className}
         />
       );
@@ -271,7 +257,7 @@ export function ChartWidget({
         const metricKey = config.query.metric;
 
         const transformedData = (response.data || []).map((item) => ({
-          name: String(item[dimensionKey]) || "Unknown",
+          name: String(item[dimensionKey] ?? "Unknown"),
           value: Number(item[metricKey]),
         }));
 
@@ -291,120 +277,31 @@ export function ChartWidget({
         );
       }
 
-      // Table widget can usually consume the API response data directly
-      // providing the column keys match.
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let columns: any[] = [];
-
-      if (config.id === "top-referrer") {
-        columns = [
-          {
-            key: "referrer",
-            label: "Referrer",
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            render: (value: any) => {
-              const displayValue =
-                !value || (typeof value === "string" && value.trim() === "")
-                  ? "Direct / None"
-                  : value;
-              return (
-                <span
-                  className="truncate max-w-[150px] block"
-                  title={displayValue}
-                >
-                  {displayValue}
-                </span>
-              );
-            },
-          },
-          {
-            key: "clicks",
-            label: "Clicks",
-            align: "right",
-          },
-        ];
-      } else if (config.id === "top-countries") {
-        columns = [
-          {
-            key: "country",
-            label: "Country",
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            render: (value: any) => {
-              let displayValue = value || "Unknown";
-              try {
-                displayValue = decodeURIComponent(displayValue);
-              } catch (e) {
-                // Ignore decoding errors
-              }
-              return (
-                <span
-                  className="truncate max-w-[150px] block"
-                  title={displayValue}
-                >
-                  {displayValue}
-                </span>
-              );
-            },
-          },
-          {
-            key: "clicks",
-            label: "Clicks",
-            align: "right",
-          },
-        ];
-      } else if (config.id === "top-cities") {
-        columns = [
-          {
-            key: "city",
-            label: "City",
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            render: (value: any) => {
-              let displayValue = value || "Unknown";
-              try {
-                displayValue = decodeURIComponent(displayValue);
-              } catch (e) {
-                // Ignore decoding errors
-              }
-              return (
-                <span
-                  className="truncate max-w-[150px] block"
-                  title={displayValue}
-                >
-                  {displayValue}
-                </span>
-              );
-            },
-          },
-          {
-            key: "clicks",
-            label: "Clicks",
-            align: "right",
-          },
-        ];
-      } else {
-        // Default to Top Links
-        columns = [
-          {
-            key: "short_code",
-            label: "Short Code",
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            render: (value: any, row: any) => (
+      const referrer = config.id === "top-referrer";
+      const columns: TableWidgetProps["columns"] = [
+        {
+          key: referrer ? "referrer" : "short_code",
+          label: referrer ? "Referrer" : "Short Code",
+          render: (value, row) => {
+            const label =
+              String(value ?? "").trim() ||
+              (referrer ? "Direct / None" : "Unknown");
+            return (
               <div className="flex flex-col">
-                <span className="truncate" title={value}>{value}</span>
-                <span className="text-xs text-muted-foreground truncate max-w-[150px]">
-                  {row.long_url}
+                <span className="truncate" title={label}>
+                  {label}
                 </span>
+                {!referrer && row.long_url && (
+                  <span className="truncate text-xs text-muted-foreground">
+                    {row.long_url}
+                  </span>
+                )}
               </div>
-            ),
+            );
           },
-          {
-            key: "clicks",
-            label: "Clicks",
-            align: "right",
-          },
-        ];
-      }
+        },
+        { key: "clicks", label: "Clicks", align: "right" },
+      ];
 
       return (
         <TableWidget
@@ -431,7 +328,7 @@ export function ChartWidget({
       const metricKey = config.query.metric;
 
       const transformedData = (response.data || []).map((item) => ({
-        name: String(item[dimensionKey]),
+        name: String(item[dimensionKey] ?? "Unknown"),
         value: Number(item[metricKey]),
       }));
 

@@ -11,7 +11,6 @@ export default [
     route("dashboard/links", "features/links/routes/links.tsx"),
     route("dashboard/analytics", "features/analytics/routes/analytics.tsx"),
     route("campaigns/index.html?", "features/campaigns/routes/campaigns.tsx"),
-    route("test-loading", "routes/test-loading.tsx"),
   ]),
   route("login", "features/auth/routes/login.tsx"),
 ] satisfies RouteConfig;

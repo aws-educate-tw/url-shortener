@@ -14,14 +14,19 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
-interface TableWidgetProps {
+export type AnalyticsRow = Record<string, string | number | null>;
+
+export interface TableWidgetProps {
   title: string;
   description?: string;
-  data: Record<string, any>[];
+  data: AnalyticsRow[];
   columns: {
     key: string;
     label: string;
-    render?: (value: any, row: any) => React.ReactNode;
+    render?: (
+      value: AnalyticsRow[string],
+      row: AnalyticsRow
+    ) => React.ReactNode;
     align?: "left" | "center" | "right";
   }[];
   className?: string;
@@ -47,7 +52,9 @@ export function TableWidget({
               {columns.map((col) => (
                 <TableHead
                   key={col.key}
-                  className={col.align === "right" ? "w-20 px-2 text-right" : "px-2"}
+                  className={
+                    col.align === "right" ? "w-20 px-2 text-right" : "px-2"
+                  }
                 >
                   {col.label}
                 </TableHead>
@@ -60,7 +67,9 @@ export function TableWidget({
                 {columns.map((col) => (
                   <TableCell
                     key={col.key}
-                    className={col.align === "right" ? "w-20 px-2 text-right" : "px-2"}
+                    className={
+                      col.align === "right" ? "w-20 px-2 text-right" : "px-2"
+                    }
                   >
                     {col.render ? col.render(row[col.key], row) : row[col.key]}
                   </TableCell>

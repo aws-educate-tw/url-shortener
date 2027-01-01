@@ -4,7 +4,7 @@ export interface DashboardWidget {
   description?: string;
   type: "SCALAR" | "TIMESERIES" | "TABLE" | "PIE";
   query: {
-    metric: string;
+    metric: "clicks";
     group_by?: string[];
     filters?: Record<string, string>;
   };
@@ -31,15 +31,7 @@ export const defaultDashboard: DashboardWidget[] = [
     description: "Total number of clicks",
     type: "SCALAR",
     query: { metric: "clicks" },
-    layout: { x: 0, y: 0, w: 4, h: 2, minW: 2, minH: 2 },
-  },
-  {
-    id: "avg-ctr",
-    title: "Avg. CTR",
-    description: "Average Click-Through Rate",
-    type: "SCALAR",
-    query: { metric: "ctr" },
-    layout: { x: 4, y: 0, w: 3, h: 2, minW: 2, minH: 2 },
+    layout: { x: 0, y: 0, w: 7, h: 2, minW: 2, minH: 2 },
   },
   {
     id: "top-referrer",

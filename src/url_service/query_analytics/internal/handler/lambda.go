@@ -104,7 +104,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	var req AnalyticsRequest
 	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
-		logger.Error("JSON Unmarshal Error", "error", err)
+		logger.Error("JSON Unmarshal Error")
 		return errorResponse(requestID, 400, "VALIDATION_ERROR", "Invalid request body", nil), nil
 	}
 
@@ -118,19 +118,18 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	// Validate Contract: group_by ∩ filters.keys = ∅
 	if errDetails := validateContract(querySpec); len(errDetails) > 0 {
-		logger.Warn("Contract violation", "details", errDetails)
+		logger.Warn("Contract violation")
 		return errorResponse(requestID, 400, "VALIDATION_ERROR", "Invalid analytics query", errDetails), nil
 	}
 
 	// Validate View Rules
 	if err := validateViewRules(querySpec); err != nil {
-		logger.Warn("View rule violation", "error", err)
+		logger.Warn("View rule violation")
 		return errorResponse(requestID, 400, "VALIDATION_ERROR", err.Error(), nil), nil
 	}
 
 	cfg := config.Load()
 	bucketName := cfg.AnalyticsBucketName
-	logger.Info("Configuration loaded", "bucket_name", bucketName)
 
 	if bucketName == "" {
 		logger.Error("ANALYTICS_BUCKET_NAME env var is not set")
@@ -140,23 +139,21 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 	// Domain Validation: Create TimeRange Value Object
 	timeRange, err := domain.NewTimeRange(req.TimeRange.Start, req.TimeRange.End)
 	if err != nil {
-		logger.Warn("Invalid time range", "error", err)
+		logger.Warn("Invalid time range")
 		return errorResponse(requestID, 400, "VALIDATION_ERROR", err.Error(), nil), nil
 	}
 
 	// Build SQL
 	sqlQuery, args, err := buildSQL(bucketName, timeRange, querySpec)
 	if err != nil {
-		logger.Error("Failed to build SQL", "error", err)
+		logger.Error("Failed to build SQL")
 		return errorResponse(requestID, 400, "VALIDATION_ERROR", fmt.Sprintf("Query Build Error: %v", err), nil), nil
 	}
-
-	logger.Info("Executing SQL", "query", sqlQuery, "args", args)
 
 	// Execute Query
 	result, err := executeDuckDBQuery(ctx, sqlQuery, args, logger)
 	if err != nil {
-		logger.Error("Failed to execute query", "error", err)
+		logger.Error("Failed to execute query")
 		return errorResponse(requestID, 500, "INTERNAL_ERROR", "Internal Server Error", nil), nil
 	}
 
@@ -178,7 +175,7 @@ func HandleRequest(ctx context.Context, request events.APIGatewayProxyRequest) (
 
 	body, err := json.Marshal(resp)
 	if err != nil {
-		logger.Error("Failed to marshal response", "error", err)
+		logger.Error("Failed to marshal response")
 		return errorResponse(requestID, 500, "INTERNAL_ERROR", "Internal Server Error", nil), nil
 	}
 
@@ -210,6 +207,9 @@ func validateContract(q Query) []ErrorReason {
 }
 
 func validateViewRules(q Query) error {
+	if q.Metric != "clicks" {
+		return fmt.Errorf("only the clicks metric is supported")
+	}
 	switch q.View.Type {
 	case "TIMESERIES":
 		if q.View.Interval == "" {

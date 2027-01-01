@@ -50,6 +50,8 @@ export const listShortUrls = async (
   const response = await apiClient.get<ListShortUrlsResponse>(
     `/short-urls?${params.toString()}`
   );
+  if (response.data.data === null) return { ...response.data, data: [] };
+  if (!Array.isArray(response.data.data)) throw new Error("Invalid link list");
   return response.data;
 };
 
@@ -68,7 +70,9 @@ export const deleteShortUrl = async (
   if (domain) {
     params.append("domain", domain);
   }
-  await apiClient.delete(`/short-urls/${code}?${params.toString()}`);
+  await apiClient.delete(
+    `/short-urls/${encodeURIComponent(code)}?${params.toString()}`
+  );
 };
 
 export const updateShortUrl = async (
@@ -81,7 +85,7 @@ export const updateShortUrl = async (
     params.append("domain", domain);
   }
   const response = await apiClient.patch<ShortUrl>(
-    `/short-urls/${code}?${params.toString()}`,
+    `/short-urls/${encodeURIComponent(code)}?${params.toString()}`,
     data
   );
   return response.data;
