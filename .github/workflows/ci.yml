@@ -75,7 +75,9 @@ jobs:
           node-version: '24'
           package-manager-cache: false
       - name: Check delivery and campaign rules
-        run: python3 -m unittest discover -s automation -v
+        run: |
+          python3 -m unittest discover -s automation -v
+          node --test src/redirect_service/terraform/cloudfront_functions/*.test.mjs
       - name: Frontend
         working-directory: src/frontend
         env:
