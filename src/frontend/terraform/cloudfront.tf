@@ -19,6 +19,13 @@ module "cloudfront" {
   default_root_object = "index.html"
 
   origin_access_control = {
+    session = {
+      name             = "${var.environment}-shortener-session"
+      description      = "Dashboard session function"
+      origin_type      = "lambda"
+      signing_behavior = "always"
+      signing_protocol = "sigv4"
+    }
     s3_oac = {
       description      = "CloudFront access to S3"
       origin_type      = "s3"
@@ -28,11 +35,23 @@ module "cloudfront" {
   }
 
   logging_config = {
-    bucket = module.log_bucket.s3_bucket_bucket_domain_name
-    prefix = "cloudfront"
+    bucket          = module.log_bucket.s3_bucket_bucket_domain_name
+    prefix          = "cloudfront"
+    include_cookies = false
   }
 
   origin = {
+    session = {
+      domain_name               = split("/", module.session.lambda_function_url)[2]
+      origin_access_control_key = "session"
+      connection_attempts       = 1
+      custom_origin_config = {
+        http_port              = 80
+        https_port             = 443
+        origin_protocol_policy = "https-only"
+        origin_read_timeout    = 32
+      }
+    }
     frontend_s3 = {
       domain_name               = module.frontend_bucket.s3_bucket_bucket_regional_domain_name
       origin_access_control_key = "s3_oac" # key in `origin_access_control`
@@ -54,7 +73,17 @@ module "cloudfront" {
 
   ordered_cache_behavior = [
     {
+      path_pattern               = "/api/*"
+      target_origin_id           = "session"
+      viewer_protocol_policy     = "https-only"
+      allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+      cached_methods             = ["GET", "HEAD"]
+      cache_policy_name          = "Managed-CachingDisabled"
+      origin_request_policy_name = "Managed-AllViewerExceptHostHeader"
+    },
+    {
       path_pattern             = "/*"
+      function_association     = { viewer-request = { function_key = "spa" } }
       target_origin_id         = "frontend_s3"
       viewer_protocol_policy   = "redirect-to-https"
       allowed_methods          = ["GET", "HEAD", "OPTIONS"]
@@ -72,19 +101,18 @@ module "cloudfront" {
     ssl_support_method  = "sni-only"
   }
 
-  # SPA support: redirect 403/404 to index.html
-  custom_error_response = [
-    {
-      error_code            = 403
-      response_code         = 200
-      response_page_path    = "/index.html"
-      error_caching_min_ttl = 10
-    },
-    {
-      error_code            = 404
-      response_code         = 200
-      response_page_path    = "/index.html"
-      error_caching_min_ttl = 10
+  # Only static navigation falls back to the SPA. API errors must keep their status.
+  cloudfront_functions = {
+    spa = {
+      name    = "${var.environment}-shortener-spa"
+      publish = true
+      code    = <<-JS
+        function handler(event) {
+          const request = event.request;
+          if (!request.uri.split('/').pop().includes('.')) request.uri = '/index.html';
+          return request;
+        }
+      JS
     }
-  ]
+  }
 }

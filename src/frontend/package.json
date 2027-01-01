@@ -10,7 +10,7 @@
     "build": "react-router build",
     "dev": "react-router dev",
     "start": "react-router-serve ./build/server/index.js",
-    "lint": "eslint app tests --max-warnings=0 && node --test tests/ui-policy.test.mjs",
+    "lint": "eslint app tests session --max-warnings=0 && node --test tests/ui-policy.test.mjs tests/session.test.mjs",
     "test:layout": "playwright test",
     "typecheck": "react-router typegen && tsc"
   },

@@ -158,6 +158,24 @@ To preview the static pages and the SPA fallback locally:
 pnpm exec vite preview --outDir build/client
 ```
 
+### Browser session
+
+Set `session_upstreams` in the private frontend Terraform inputs. Use the exact HTTPS
+API bases including their stage prefix. Deploy the reviewed distribution and session
+function before switching clients. Confirm that a dashboard deep link returns HTML
+and anonymous `/api/auth/users/me` returns 401 with no caching, then verify account
+switching and logout. Restore the old web build before rolling back infrastructure.
+
+CloudFront signs requests to an IAM-only Lambda URL. The client includes the SHA-256
+of the actual request body for writes. Only the host cookie carries the access token.
+The public login revision distinguishes stale tabs. Existing API authorizers still
+decide access. Sign-out clears the browser cookie without revoking upstream tokens.
+Keep cookie logging disabled and never log request or response bodies.
+
+The function runs on demand without a database, VPC or provisioned concurrency.
+Budget for CloudFront requests and transfer, static rewrite invocations, Lambda
+requests and duration, and retained logs. No application data grants are needed.
+
 ### Deployment (S3 + CloudFront)
 
 Since the application is configured as a SPA (`ssr: false`), you can deploy it to any static hosting service.
