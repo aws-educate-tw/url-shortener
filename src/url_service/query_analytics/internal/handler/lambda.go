@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/aws-educate-tw/url-shortener/src/url_service/query_analytics/internal/config"
 	"github.com/aws-educate-tw/url-shortener/src/url_service/query_analytics/internal/domain"
@@ -274,10 +275,7 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 	domainName, hasDomain := q.Filters["domain"]
 	isDomainPruned := false
 
-	// If we have domain, scan all dates for this domain
-	// Note: We previously tried to iterate by day, but DuckDB errors if any of the generated paths
-	// (e.g. for a specific day) contains no files. So we fall back to scanning the entire domain folder
-	// and letting DuckDB filter by timestamp in the WHERE clause.
+	// Keep one glob so a missing day cannot invalidate the whole query.
 	if hasDomain {
 		path := fmt.Sprintf("s3://%s/analytics/domain=%s/**/*.parquet", bucketName, domainName)
 		paths = append(paths, fmt.Sprintf("'%s'", path))
@@ -288,7 +286,7 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 	}
 
 	// Construct read_parquet source
-	source := fmt.Sprintf("read_parquet([%s])", strings.Join(paths, ", "))
+	source := fmt.Sprintf("read_parquet([%s], hive_partitioning=true)", strings.Join(paths, ", "))
 
 	// Select Clause
 	sb.WriteString("SELECT ")
@@ -329,14 +327,17 @@ func buildSQL(bucketName string, timeRange *domain.TimeRange, q Query) (string, 
 	// Where Clause
 	sb.WriteString(" WHERE 1=1")
 
-	// Time Range
-	if !timeRange.Start().IsZero() {
+	if start := timeRange.Start().UTC(); !start.IsZero() {
+		// A Firehose batch can start before midnight UTC. Keep the preceding
+		// partition and all later deliveries, then filter by exact event time.
+		sb.WriteString(" AND make_date(year::INTEGER, month::INTEGER, day::INTEGER) >= CAST(? AS DATE)")
+		args = append(args, start.AddDate(0, 0, -1).Format(time.DateOnly))
 		sb.WriteString(" AND CAST(timestamp AS TIMESTAMP) >= CAST(? AS TIMESTAMP)")
-		args = append(args, timeRange.StartString())
+		args = append(args, start.Format(time.RFC3339Nano))
 	}
-	if !timeRange.End().IsZero() {
+	if end := timeRange.End().UTC(); !end.IsZero() {
 		sb.WriteString(" AND CAST(timestamp AS TIMESTAMP) <= CAST(? AS TIMESTAMP)")
-		args = append(args, timeRange.EndString())
+		args = append(args, end.Format(time.RFC3339Nano))
 	}
 
 	// Filters
