@@ -173,6 +173,7 @@ class Tests(unittest.TestCase):
                 self.assertFalse(flow.original_commit(1))
             for events in [[], [clean, clean], [clean, dict(event="commented")], [dict(clean, user=dict(id=2))],
                            [dict(clean, performed_via_github_app=None)], [dict(clean, body="Completed")],
+                           [dict(clean, body=clean["body"] + summary(status="running")["body"])],
                            [dict(clean, body=clean["body"].replace('"head"', "invalid"))],
                            [summary(commit_sha="old")], [summary(status="running")],
                            [summary(has_any_findings=True)], [summary(has_unresolved_findings=None)],

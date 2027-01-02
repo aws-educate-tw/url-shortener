@@ -92,7 +92,7 @@ def clean_codex(comment):
         return False
     body = comment.get("body") or ""
     marker = re.match(r"<!-- codex-pull-request-review-summary -->\r?\n<!-- codex-review-state:v1 (.+?) -->", body)
-    if not marker:
+    if not marker or body.count("<!-- codex-review-state:") != 1:
         return False
     try:
         review = json.loads(marker[1])["code_review"]
