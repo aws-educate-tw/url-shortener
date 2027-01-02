@@ -126,7 +126,11 @@ class Bridge:
                        and result["stop_reason"] in ("end_turn", "tool_use"), "response")
         input_tokens = tokens[0] + tokens[2] + tokens[3]
         measured = input_tokens and "cache_read_input_tokens" in usage and "cache_creation_input_tokens" in usage
-        self.previous = (settings, messages, input_tokens + tokens[1]) if measured else None
+        # Reuse output tokens only if the exact reply comes back as part of the prefix.
+        if result.get("content"):
+            messages.append(history({"role": "assistant", "content": result["content"]}))
+            input_tokens += tokens[1]
+        self.previous = (settings, messages, input_tokens) if measured else None
         return result
 
 

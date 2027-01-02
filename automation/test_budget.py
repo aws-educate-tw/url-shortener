@@ -6,6 +6,18 @@ from reviewer import Bridge
 
 
 class BudgetTests(unittest.TestCase):
+    def test_charge_previous_reply_once_when_returned_in_the_next_request(self):
+        usage = dict(input_tokens=2000, output_tokens=4000, cache_read_input_tokens=0, cache_creation_input_tokens=0)
+        reply = dict(role="assistant", content=[dict(type="text", text="word " * 4000)])
+        bridge = Bridge([], Mock(return_value=dict(reply, usage=usage, stop_reason="tool_use")))
+        prompt = dict(role="user", content="question")
+        request = dict(model=bridge.model, tools=[], max_tokens=4096)
+        bridge.send(dict(request, messages=[prompt]))
+        bridge.spent = 240_000_000
+        with self.assertRaisesRegex(Incomplete, "budget"):
+            bridge.send(dict(request, messages=[prompt, dict(reply, content="x" * 30000), prompt]))
+        bridge.send(dict(request, messages=[prompt, reply, prompt]))
+
     def test_reserve_only_a_measured_prefix_at_the_full_write_price(self):
         usage = dict(input_tokens=4, output_tokens=116, cache_read_input_tokens=3000, cache_creation_input_tokens=8000)
         invoke = Mock(return_value=dict(usage=usage, stop_reason="tool_use"))
