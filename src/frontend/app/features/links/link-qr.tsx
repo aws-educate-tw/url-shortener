@@ -1,6 +1,6 @@
 import { Download, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-async function download(svg: SVGSVGElement, name: string, format: "png" | "svg") {
+async function prepareFile(svg: SVGSVGElement, name: string, format: "png" | "svg") {
   const copy = svg.cloneNode(true) as SVGSVGElement;
   // A whole number of pixels per module keeps the print edges sharp.
   const modules = copy.viewBox.baseVal.width;
@@ -36,7 +36,7 @@ async function download(svg: SVGSVGElement, name: string, format: "png" | "svg")
     context.drawImage(image, 0, 0);
     file.href = canvas.toDataURL("image/png");
   }
-  file.click();
+  return file;
 }
 
 interface Props {
@@ -47,6 +47,27 @@ interface Props {
 
 export function LinkQr({ url, compact, expires }: Props) {
   const svg = useRef<SVGSVGElement>(null);
+  const [open, setOpen] = useState(false);
+  const deadline = expires ? Date.parse(expires) : Infinity;
+
+  useEffect(() => {
+    if (!open || !Number.isFinite(deadline)) return;
+    let timer: number;
+    function checkExpiry() {
+      const remaining = deadline - Date.now();
+      if (remaining > 0) {
+        // Long-lived links can exceed the browser's maximum timeout.
+        timer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
+      } else {
+        setOpen(false);
+        toast.error("This link has expired.");
+      }
+    }
+    checkExpiry();
+    return () => window.clearTimeout(timer);
+  }, [open, deadline]);
+
+  if (!(deadline > Date.now()) || /\s/.test(url)) return null;
   let link: URL;
   try {
     link = new URL(url);
@@ -58,26 +79,24 @@ export function LinkQr({ url, compact, expires }: Props) {
   // A level M code holds at most 2,331 bytes in byte mode.
   if (!name || new TextEncoder().encode(url).length > 2331) return null;
 
-  const expired = () => expires && Date.parse(expires) <= Date.now();
-  function save(format: "png" | "svg") {
-    if (expired()) return toast.error("This link has expired.");
-    if (svg.current && name) {
-      download(svg.current, name, format).catch(() => toast.error("Could not prepare the QR code."));
+  async function save(format: "png" | "svg") {
+    const preview = svg.current;
+    if (!preview || !name) return;
+    try {
+      const file = await prepareFile(preview, name, format);
+      if (Date.now() >= deadline) return toast.error("This link has expired.");
+      if (svg.current === preview) file.click();
+    } catch {
+      toast.error("Could not prepare the QR code.");
     }
   }
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button type="button" aria-label="QR code" title="QR code"
           variant={compact ? "ghost" : "outline"} size={compact ? "icon" : "sm"}
-          className={compact ? "h-11 w-11 shrink-0 xl:h-8 xl:w-8" : "h-11"}
-          onClick={(event) => {
-            if (expired()) {
-              event.preventDefault();
-              toast.error("This link has expired.");
-            }
-          }}>
+          className={compact ? "h-11 w-11 shrink-0 xl:h-8 xl:w-8" : "h-11"}>
           <QrCode className="h-4 w-4" />{!compact && "QR code"}
         </Button>
       </DialogTrigger>

@@ -585,6 +585,24 @@ test.describe("dashboard states", () => {
     );
   });
 
+  test("An open QR code disappears at expiry", async ({ page }) => {
+    await signedIn(page);
+    await page.clock.install({ time: new Date("2027-01-06T08:58:00Z") });
+    await page.route("**/short-urls?*", (route) =>
+      route.fulfill({ json: { data: [{ ...link, expire_at: "2027-01-06T09:00:00Z" }] } })
+    );
+    await page.goto("/dashboard/links");
+    await page.getByRole("button", { name: "QR code" }).click();
+    const preview = page.getByRole("img", { name: "Short link QR code" });
+    await expect(preview).toBeVisible();
+    await page.clock.pauseAt(new Date("2027-01-06T08:59:00Z"));
+    await page.clock.fastForward(59_000);
+    await expect(preview).toBeVisible();
+    await page.clock.fastForward(1_000);
+    await expect(preview).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Download (PNG|SVG)/ })).toHaveCount(0);
+  });
+
   test("Links stops on a repeated cursor without a false empty result", async ({ page }) => {
     await signedIn(page);
     let requests = 0;
