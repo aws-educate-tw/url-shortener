@@ -898,7 +898,9 @@ test("Home retries an unavailable account before requesting private data", async
 });
 
 test("Home separates rejected access from an expired session", async ({ page }) => {
-  await signedIn(page);
+  await page.addInitScript(() => {
+    if (location.pathname === "/dashboard/home") localStorage.setItem("access_token", "fixture");
+  });
   let status = 403;
   await page.route("**/auth/users/me", route => route.fulfill({ status, json: {} }));
   await page.goto("/dashboard/home");
@@ -910,4 +912,8 @@ test("Home separates rejected access from an expired session", async ({ page }) 
   status = 401;
   await page.goto("/dashboard/home");
   await expect(page).toHaveURL("/login?expired=1");
+  expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
+  await expect(page).toHaveURL("/");
 });

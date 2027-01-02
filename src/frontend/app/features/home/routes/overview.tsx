@@ -2,13 +2,14 @@ import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { startOfDay, subDays } from "date-fns";
 import { ArrowUpRight, BarChart2, Link2, LogIn, Megaphone, RefreshCw, ShieldQuestion, Unplug } from "lucide-react";
-import { Link, Navigate } from "react-router";
+import { useEffect } from "react";
+import { Link } from "react-router";
 import { z } from "zod";
 import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { removeToken } from "@/core/auth/token";
+import { getToken, removeToken } from "@/core/auth/token";
 import { env } from "@/core/config/env";
 import { accountQuery } from "../../auth/api/auth";
 import { loadCampaigns } from "../../analytics/campaigns";
@@ -53,8 +54,20 @@ export default function Overview() {
   const clicks = useQuery({
     ...manual, enabled, queryKey: ["analytics", "home", zone, startOfDay(new Date())], queryFn: () => loadClicks(zone),
   });
-  if (user.isPending && !user.isFetched) return <Skeleton className="mt-4 h-32" />;
-  if (isAxiosError(user.error) && user.error.response?.status === 401) return <Navigate replace to="/login?expired=1" />;
+  const error = user.error;
+  const expired = isAxiosError(error) && error.response?.status === 401;
+  useEffect(() => {
+    if (!expired) return;
+    const token = getToken();
+    if (token && error.config?.headers?.Authorization !== "Bearer " + token) {
+      window.location.reload();
+      return;
+    }
+    removeToken();
+    window.location.replace("/login?expired=1");
+  }, [expired, error]);
+
+  if (expired || (user.isPending && !user.isFetched)) return <Skeleton className="mt-4 h-32" />;
   const denied = [user, links, clicks].some(q => isAxiosError(q.error) && q.error.response?.status === 403);
   if (!user.isSuccess || denied) {
     const Icon = denied ? ShieldQuestion : Unplug;
