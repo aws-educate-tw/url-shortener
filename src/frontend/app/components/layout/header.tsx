@@ -22,7 +22,7 @@ export function Header({ showSignIn }: { showSignIn: boolean }) {
   const signedIn = Boolean(getToken());
 
   const account = useQuery({ ...accountQuery, enabled: signedIn });
-  const user = account.isSuccess ? account.data : undefined;
+  const user = signedIn && account.isSuccess ? account.data : undefined;
 
   const handleSignOut = () => {
     removeToken();
@@ -35,9 +35,14 @@ export function Header({ showSignIn }: { showSignIn: boolean }) {
       <SidebarTrigger className="h-11 w-11 md:hidden" />
       <div className="ml-auto flex items-center gap-2 md:gap-4">
         <ModeToggle />
-        {!user && !account.isLoading && showSignIn && (
+        {!signedIn && showSignIn && (
           <Button asChild variant="outline" size="sm" className="h-11 md:h-9">
             <Link to="/login">Sign in</Link>
+          </Button>
+        )}
+        {signedIn && account.isError && (showSignIn || account.isRefetchError) && (
+          <Button variant="outline" size="sm" className="h-11 md:h-9" onClick={handleSignOut}>
+            <LogOut /> Sign out
           </Button>
         )}
         {user && (

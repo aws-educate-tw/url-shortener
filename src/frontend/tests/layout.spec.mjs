@@ -917,3 +917,18 @@ test("Home separates rejected access from an expired session", async ({ page }) 
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible();
   await expect(page).toHaveURL("/");
 });
+
+test("A failed profile refresh keeps sign-out available without a stale account menu", async ({ page }) => {
+  await signedIn(page);
+  await page.clock.setFixedTime(new Date("2026-06-01T09:00:00Z"));
+  await page.goto("/dashboard/links");
+  const menu = page.getByRole("button", { name: "Account menu" });
+  await expect(menu).toBeVisible();
+  await page.route("**/auth/users/me", route => route.fulfill({ status: 503, json: {} }));
+  await page.clock.setFixedTime(new Date("2026-06-01T09:02:00Z"));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(menu).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Account", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
+});
