@@ -85,6 +85,23 @@ def eligible(pr, files):
             and files[0]["changes"] <= 8 and original_commit(pr["user"]["id"]))
 
 
+def clean_codex(comment):
+    user = comment.get("user") or {}
+    app = comment.get("performed_via_github_app") or {}
+    if user.get("id") != 199175422 or user.get("type") != "Bot" or app.get("slug") != "chatgpt-codex-connector":
+        return False
+    body = comment.get("body") or ""
+    marker = re.match(r"<!-- codex-pull-request-review-summary -->\r?\n<!-- codex-review-state:v1 (.+?) -->", body)
+    if not marker:
+        return False
+    try:
+        review = json.loads(marker[1])["code_review"]
+        return (review["commit_sha"] == HEAD and review["status"] == "completed"
+                and review["has_any_findings"] is False and review["has_unresolved_findings"] is False)
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
 def original_commit(publisher):
     # A repair or a rewritten branch must never inherit the author's release permission.
     commit = github("/commits/" + HEAD)
@@ -92,9 +109,12 @@ def original_commit(publisher):
             or any((commit.get(k) or {}).get("id") != publisher for k in ("author", "committer"))):
         return False
     events = github(f"/issues/{NUMBER}/timeline?per_page=100")
-    return len(events) < 100 and not any(item.get("event") in (
+    comments = [item for item in events if item.get("event") == "commented"]
+    if len(events) >= 100 or len(comments) != 1 or not clean_codex(comments[0]):
+        return False
+    return not any(item.get("event") in (
         "head_ref_force_pushed", "head_ref_deleted", "head_ref_restored", "base_ref_changed",
-        "review_requested", "commented"
+        "review_requested"
     ) for item in events)
 
 
@@ -189,7 +209,9 @@ def ship():
             or approval["user"]["login"] != "github-actions[bot]"):
         raise ValueError("Missing independent approval")
     pr = current()
-    if not ready(pr) or not eligible(pr, files):
+    reviews = github(PULL + "/reviews?per_page=100")
+    if (not ready(pr) or not eligible(pr, files) or len(reviews) != 1
+            or reviews[0]["id"] != approval["id"] or reviews[0]["state"] != "APPROVED"):
         raise ValueError("Release eligibility changed")
     merged = github(PULL + "/merge", {"sha": HEAD, "merge_method": "squash",
                     "commit_title": f"feat(campaigns): add tracking preset (#{number})",

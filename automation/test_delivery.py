@@ -156,14 +156,28 @@ class Tests(unittest.TestCase):
 
     def test_repaired_or_rewritten_commit_is_never_eligible(self):
         commit = dict(parents=[dict(sha="base")], author=dict(id=1), committer=dict(id=1))
+        result = dict(commit_sha="head", status="completed", has_any_findings=False, has_unresolved_findings=False)
+
+        def summary(**changes):
+            state = json.dumps({"code_review": result | changes})
+            return dict(event="commented", user=dict(id=199175422, type="Bot"),
+                        performed_via_github_app=dict(slug="chatgpt-codex-connector"),
+                        body=f"<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {state} -->\n")
+
+        clean = summary()
         with patch.multiple(flow, BASE="base", HEAD="head"), patch.object(flow, "github") as github:
-            github.side_effect = [commit, [dict(event="reviewed")]]
+            github.side_effect = [commit, [clean, dict(event="reviewed")]]
             self.assertTrue(flow.original_commit(1))
             for field, value in [("committer", dict(id=2)), ("author", None), ("parents", [dict(sha="old")])]:
-                github.side_effect = [dict(commit, **{field: value})]
+                github.side_effect = [dict(commit, **{field: value}), [clean]]
                 self.assertFalse(flow.original_commit(1))
-            for events in [[dict(event="head_ref_force_pushed")], [dict(event="head_ref_restored")],
-                           [dict(event="commented")], [dict(event="review_requested")], [{}] * 100]:
+            for events in [[], [clean, clean], [clean, dict(event="commented")], [dict(clean, user=dict(id=2))],
+                           [dict(clean, performed_via_github_app=None)], [dict(clean, body="Completed")],
+                           [dict(clean, body=clean["body"].replace('"head"', "invalid"))],
+                           [summary(commit_sha="old")], [summary(status="running")],
+                           [summary(has_any_findings=True)], [summary(has_unresolved_findings=None)],
+                           [clean, dict(event="head_ref_force_pushed")], [clean, dict(event="head_ref_restored")],
+                           [clean, dict(event="review_requested")], [clean] + [{}] * 99]:
                 github.side_effect = [commit, events]
                 self.assertFalse(flow.original_commit(1))
 
@@ -282,7 +296,7 @@ class Tests(unittest.TestCase):
                     flow.ship()
                 invoke.assert_not_called()
             main = {"sha": "merged", "commit": {"tree": {"sha": "tested"}}}
-            approval = dict(state="APPROVED", commit_id="new", user=dict(login="github-actions[bot]"))
+            approval = dict(id=10, state="APPROVED", commit_id="new", user=dict(login="github-actions[bot]"))
             for rejected in [dict(approval, state="COMMENTED"), dict(approval, commit_id="other"),
                              dict(approval, user=dict(login="author"))]:
                 github.side_effect = [files, [], {"sha": "old"}, ISSUE, rejected]
@@ -290,7 +304,12 @@ class Tests(unittest.TestCase):
                     flow.ship()
                 self.assertEqual(github.call_args.args[1]["event"], "APPROVE")
                 invoke.assert_not_called()
-            calls = [files, [], {"sha": "old"}, ISSUE, approval, {"merged": True, "sha": "merged"}, main]
+            before_merge = [files, [], {"sha": "old"}, ISSUE, approval]
+            for reviews in [[], [approval, dict(id=11)], [dict(approval, state="DISMISSED")]]:
+                github.side_effect = before_merge + [reviews]
+                with self.assertRaisesRegex(ValueError, "Release eligibility changed"):
+                    flow.ship()
+            calls = before_merge + [[approval], {"merged": True, "sha": "merged"}, main]
             github.side_effect = calls + [{"commit": {"tree": {"sha": "other"}}}]
             with self.assertRaisesRegex(RuntimeError, "Merge not verified"):
                 flow.ship()
