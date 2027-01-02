@@ -66,6 +66,14 @@ def redact(item):
             redact(value)
 
 
+def history(message):
+    # Cache breakpoints move between turns. Keep every other field for comparison.
+    content = message["content"]
+    if not isinstance(content, list):
+        return message
+    return dict(message, content=[{k: v for k, v in block.items() if k != "cache_control"} for block in content])
+
+
 class Bridge:
     handler = Messages
     model = "jp.anthropic.claude-opus-5-5"
@@ -75,6 +83,7 @@ class Bridge:
         self.files = {f["filename"] for f in files}
         self.key = secrets.token_hex(24)
         self.spent = self.calls = 0
+        self.previous = None
         self.failure = None
         rules = json.loads(replay.RULE)
         rules["rules"][0]["rule"] = (Path(__file__).resolve().parents[1] / "REVIEW.md").read_text()
@@ -89,8 +98,15 @@ class Bridge:
             if message["role"] == "user":
                 redact(message)
         request["max_tokens"] = min(request["max_tokens"], 4096)
-        # Reserve in nano-USD at Tokyo rates. Allow a token per byte plus tool overhead.
-        inputs = (len(json.dumps(request)) + 4096) * 5500
+        # Price the entire prefix as a cache miss. Reserve new bytes and overhead separately.
+        settings = {k: v for k, v in request.items() if k not in ("messages", "max_tokens")}
+        messages = [history(m) for m in request["messages"]]
+        estimate = len(json.dumps(request))
+        if self.previous:
+            previous, prefix, measured = self.previous
+            if settings == previous and prefix and messages[:len(prefix)] == prefix:
+                estimate = measured + len(json.dumps(request["messages"][len(prefix):]))
+        inputs = (estimate + 4096) * 5500
         available = (400_000_000 - self.spent - inputs) // 22000
         # Leave room for reasoning and tool calls unless the client requested less.
         replay.require(available >= min(request["max_tokens"], 1024) > 0,
@@ -108,6 +124,13 @@ class Bridge:
         replay.require(result["stop_reason"] != "max_tokens", "response: truncated")
         replay.require(0 < cost <= reserve and tokens[1] <= request["max_tokens"]
                        and result["stop_reason"] in ("end_turn", "tool_use"), "response")
+        input_tokens = tokens[0] + tokens[2] + tokens[3]
+        measured = input_tokens and "cache_read_input_tokens" in usage and "cache_creation_input_tokens" in usage
+        # Reuse output tokens only if the exact reply comes back as part of the prefix.
+        if result.get("content"):
+            messages.append(history({"role": "assistant", "content": result["content"]}))
+            input_tokens += tokens[1]
+        self.previous = (settings, messages, input_tokens) if measured else None
         return result
 
 
