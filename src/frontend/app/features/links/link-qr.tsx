@@ -47,9 +47,16 @@ interface Props {
 
 export function LinkQr({ url, compact, expires }: Props) {
   const svg = useRef<SVGSVGElement>(null);
-  const name = url.split("/").pop()?.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
+  let link: URL;
+  try {
+    link = new URL(url);
+  } catch {
+    return null;
+  }
+  if (link.protocol !== "https:" || link.username || link.password) return null;
+  const name = link.pathname.split("/").pop()?.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
   // A level M code holds at most 2,331 bytes in byte mode.
-  if (!name || !URL.canParse(url) || new TextEncoder().encode(url).length > 2331) return null;
+  if (!name || new TextEncoder().encode(url).length > 2331) return null;
 
   const expired = () => expires && Date.parse(expires) <= Date.now();
   function save(format: "png" | "svg") {

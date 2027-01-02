@@ -178,6 +178,8 @@ for (const width of [320, 390, 1280]) {
     });
 
     test("Links downloads a QR code without creating another link", async ({ page }) => {
+      // Older mobile browsers support the URL constructor without URL.canParse.
+      await page.addInitScript(() => { URL.canParse = undefined; });
       await signedIn(page);
       const writes = [];
       page.on("request", (request) => {
@@ -303,6 +305,7 @@ for (const width of [320, 390, 1280]) {
     });
 
     test("Campaigns retries only the unresolved channel with the same code", async ({ page }) => {
+      await page.addInitScript(() => { URL.canParse = undefined; });
       await signedIn(page);
       const writes = [];
       await page.route("**/short-urls", (route) => {
