@@ -69,7 +69,11 @@ API origins and short domain, then run `pnpm install --frozen-lockfile`, `pnpm l
 out of all client-side variables. Run `go vet ./...` and `go test ./...` in each function directory.
 Run `python3 -m unittest discover -s automation` and `python3 scripts/check_public.py` at the root.
 
-See [delivery](automation/README.md) for the optional review pipeline.
+On eligible pull requests, follow **Review details** in the GitHub Actions bot's review
+to see the OpenCodeReview summary. If coverage is incomplete, ask a maintainer to check
+the remaining changes. A clean review alone does not authorize a release. See the
+[delivery guide](automation/README.md) for eligibility and limits.
+
 Each service has a separate Terraform state. Copy the example backend and variable files
 under each `terraform/env/local-dev/` to their private names without `.example`.
 Use a unique bucket prefix, configure your DNS zone, certificates, authorizer and analytics
