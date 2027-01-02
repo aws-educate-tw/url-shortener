@@ -17,8 +17,10 @@ Treat a missing deletion, a policy change, a tool failure or an incomplete
 response as a manual review. Check the review job summary for the result.
 
 One review can make up to eight serial requests with no retries. Each response
-is limited to 4,096 tokens. Before sending, reserve one input token per JSON
-byte plus 4,096 tokens for overhead at the five-minute cache write rate. Stop
+is limited to 4,096 tokens. Reserve one input token per new JSON byte plus
+4,096 tokens for overhead. For an identical conversation prefix use the last
+measured input, cache reads, cache writes and output. Price all input at the
+five-minute cache write rate even when a cache hit is likely. Stop
 if that reservation and maximum output would exceed the USD 0.40 estimate.
 The adapter reconciles reported usage after each response. This is an estimate
 at Tokyo standard rates, not an account spending limit. Check the rates before

@@ -36,8 +36,11 @@ class Messages(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(data)
-        except Exception:
+        except Exception as error:
             server.failed = True
+            bridge.failure = "Request failed"
+            if isinstance(error, replay.Incomplete) and str(error) in ("budget", "request", "model or request limit", "usage", "response"):
+                bridge.failure = "Stopped at " + str(error)
             self.send_error(400)
 
 
@@ -54,6 +57,14 @@ def redact(item):
             redact(value)
 
 
+def history(message):
+    # Cache breakpoints move between turns. Keep every other field for comparison.
+    content = message["content"]
+    if not isinstance(content, list):
+        return message
+    return dict(message, content=[{k: v for k, v in block.items() if k != "cache_control"} for block in content])
+
+
 class Bridge:
     handler = Messages
     model = "jp.anthropic.claude-opus-5-5"
@@ -63,6 +74,8 @@ class Bridge:
         self.files = {f["filename"] for f in files}
         self.key = secrets.token_hex(24)
         self.spent = self.calls = 0
+        self.previous = None
+        self.failure = "Coverage or report incomplete"
         rules = json.loads(replay.RULE)
         rules["rules"][0]["rule"] = (Path(__file__).resolve().parents[1] / "REVIEW.md").read_text()
         self.rule = json.dumps(rules).encode()
@@ -76,8 +89,15 @@ class Bridge:
             if message["role"] == "user":
                 redact(message)
         request["max_tokens"] = min(request["max_tokens"], 4096)
-        # Reserve in nano-USD at Tokyo rates. Allow a token per byte plus tool overhead.
-        reserve = (len(json.dumps(request)) + 4096) * 5500 + request["max_tokens"] * 22000
+        # Price the entire prefix as a cache miss. Reserve new bytes and overhead separately.
+        settings = {k: v for k, v in request.items() if k != "messages"}
+        messages = [history(m) for m in request["messages"]]
+        estimate = len(json.dumps(request))
+        if self.previous:
+            previous, prefix, measured = self.previous
+            if settings == previous and prefix and messages[:len(prefix)] == prefix:
+                estimate = measured + len(json.dumps(request["messages"][len(prefix):]))
+        reserve = (estimate + 4096) * 5500 + request["max_tokens"] * 22000
         replay.require(self.spent + reserve <= 400_000_000, "budget")
         self.calls += 1
         result = self.invoke("ocr", request=request)
@@ -88,6 +108,8 @@ class Bridge:
         cost = sum(t * rate for t, rate in zip(tokens, (4400, 22000, 220, 5500)))
         self.spent += cost
         replay.require(0 < cost <= reserve and result["stop_reason"] in ("end_turn", "tool_use"), "response")
+        inputs = tokens[0] + tokens[2] + tokens[3]
+        self.previous = (settings, messages, inputs + tokens[1]) if inputs else None
         return result
 
 
@@ -100,7 +122,7 @@ def review(files, base, head, invoke):
             cli = Path(os.environ["RUNNER_TEMP"]) / "ocr"
             comments = replay.replay(cli, (base, head), {}, live=bridge)
         except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, replay.Incomplete):
-            print("Incomplete review. Check coverage, request limits and model availability.", file=summary)
+            print(f"Incomplete review. {bridge.failure}.", file=summary)
             return "partial"
         finally:
             print(f"{bridge.calls} requests, estimated usage reported USD {bridge.spent / 1e9:.4f}", file=summary)
