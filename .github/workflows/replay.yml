@@ -1,0 +1,40 @@
+name: Offline review replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      number:
+        description: Historical pull request
+        required: true
+        type: choice
+        options: ["4", "12", "17", "22", "23", "25", "28", "31", "33", "39"]
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    if: >-
+      github.repository == 'aws-educate-tw/url-shortener' &&
+      github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Fetch public objects and replay with loopback only
+        env:
+          NUMBER: ${{ inputs.number }}
+        run: |
+          python3 -c 'import sys; from automation.replay import PAIRS; sys.exit(sys.argv[1] not in PAIRS)' "$NUMBER"
+          git fetch --quiet --no-tags --no-recurse-submodules https://github.com/aws-educate-tw/url-shortener.git "refs/pull/$NUMBER/head"
+          cli="$RUNNER_TEMP/ocr"
+          curl -fsSL --max-time 60 -o "$cli" https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-linux-arm64
+          chmod 700 "$cli"
+          sudo unshare --net -- bash -ec '
+            ip link set lo up
+            exec setpriv --reuid "$SUDO_UID" --regid "$SUDO_GID" --clear-groups --no-new-privs \
+              python3 -I automation/replay.py "$1" "$2"
+          ' replay "$NUMBER" "$cli"

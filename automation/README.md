@@ -12,6 +12,36 @@ truncated response or uncertain verdict cannot trigger approval. Review guidance
 comes from the base branch's REVIEW.md. Check the Actions summary for findings.
 Only the verdict passes to the separate job that can write a review or merge.
 
+## Offline review replay
+
+Run **Offline review replay** manually on main, one historical PR per dispatch.
+The job has read-only access. It fetches public Git objects and the pinned CLI,
+then disables external networking before starting the replay as the runner user.
+It has no AWS identity and cannot approve, merge or release anything.
+
+To reproduce locally, download the [v1.15.7 executable](https://github.com/alibaba/open-code-review/releases/tag/v1.15.7)
+for Linux arm64, Linux amd64 or macOS arm64. Make it executable and set
+`REPLAY_CLI` to its absolute path. The script checks its digest before use.
+
+```sh
+git fetch --no-tags --no-recurse-submodules origin refs/pull/17/head
+python3 -I automation/replay.py 17 "$REPLAY_CLI"
+REPLAY_CLI="$REPLAY_CLI" python3 -m unittest discover -s automation -p test_replay.py
+```
+
+Each pair in `replay.py` uses the historical merge base. Cases 28 and 33 stop
+before subsequent fixes. The CLI sees two synthetic commits and a neutral rule
+outside the checkout. Compare the JSON summaries across fresh runs of 4, 22 and 23.
+Case 23 should exit nonzero while the CLI skips a deleted file. Review omissions
+manually. Never remove a file from the expected list to obtain a complete result.
+
+`complete` means the fixture exercised every changed file, including tests.
+Counts and token usage are synthetic. The 200,000 token setting limits the CLI's
+group estimates and the report check rejects excess usage. No model is billed.
+Before testing real review quality, obtain separate approval for the cases, role
+and spend limit. Compare both engines on the same revisions and model with
+independent grading. Keep those answers out of the review inputs.
+
 ## Installation
 
 The AWS service is optional. Review requires a GitHub Actions OIDC provider, the Japan
