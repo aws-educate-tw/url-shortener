@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import replay
+from reviewer import Bridge
 
 
 class CoverageTests(unittest.TestCase):
@@ -80,6 +82,37 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(replay.Incomplete, "policy change"):
             replay.snapshot(self.repo, self.base, self.commit("attempt"))
         self.assertFalse(self.repo.exists())
+
+    def test_review_uses_the_policy_from_the_trusted_checkout(self):
+        policy = Path(__file__).resolve().parents[1] / "REVIEW.md"
+        self.assertEqual(json.loads(Bridge([], None).rule)["rules"][0]["rule"], policy.read_text())
+
+    @unittest.skipUnless(os.getenv("OCR_RUNNER_TEST"), "Linux runner only")
+    def test_isolated_cli_round_trip(self):
+        from reviewer import review
+        requests = []
+
+        def respond(action, request):
+            self.assertEqual(action, "ocr")
+            requests.append(request)
+            if len(requests) == 1:
+                tool = "file_read"
+                args = {"file_path": "file.py", "start_line": 1, "end_line": 1}
+            else:
+                self.assertIn("change", str(request["messages"][-1]))
+                tool, args = "task_done", {"state": "DONE"}
+            return {"type": "message", "role": "assistant", "model": request["model"], "id": "msg_test",
+                    "content": [{"type": "tool_use", "name": tool, "id": "test" + str(len(requests)),
+                                 "input": args}], "stop_reason": "tool_use",
+                    "usage": {"input_tokens": 10, "output_tokens": 2}}
+
+        files = [{"filename": "file.py"}]
+        with patch.dict(os.environ, GITHUB_STEP_SUMMARY=os.devnull):
+            self.assertEqual(review(files, self.base, self.head, respond), "clear")
+            self.assertEqual(len(requests), 2)
+            with patch("reviewer.Bridge.send", side_effect=TimeoutError) as failed:
+                self.assertEqual(review(files, self.base, self.head, respond), "partial")
+                failed.assert_called_once()
 
     def test_wrong_binary_stops_before_replay(self):
         with self.assertRaisesRegex(replay.Incomplete, "checksum"):

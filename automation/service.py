@@ -40,6 +40,22 @@ def ask(request):
     return {"stopReason": response["stopReason"], "output": response["output"]}
 
 
+def ocr(request):
+    # Keep the model and the wire protocol under the function's control.
+    if (ENV["MODEL"] != "jp.anthropic.claude-opus-5-5" or request["model"] != ENV["MODEL"]
+            or set(request) - {"model", "messages", "system", "tools", "max_tokens"}
+            or not 0 < request["max_tokens"] <= 4096):
+        raise ValueError("Unsupported review request")
+    request.pop("model")
+    body = json.dumps(dict(request, anthropic_version="bedrock-2023-05-31"))
+    if len(body) > 52000:
+        raise ValueError("Oversized review request")
+    client = boto3.client("bedrock-runtime", config=Config(read_timeout=145, retries={"max_attempts": 0}))
+    response = client.invoke_model(modelId=ENV["MODEL"], contentType="application/json",
+                                   accept="application/json", body=body)
+    return json.loads(response["body"].read())
+
+
 def slack(method, token, **params):
     req = Request("https://slack.com/api/" + method, data=json.dumps(params).encode(),
                   headers={"Authorization": "Bearer " + token, "Content-Type": "application/json; charset=utf-8"})
@@ -131,6 +147,8 @@ def handler(event, context):
     if (type(event.get("number")) is not int or event["number"] <= 0 or
             not re.fullmatch("[0-9a-f]{40}", event["sha"])):
         raise ValueError("Bad request")
+    if action == "ocr":
+        return ocr(event["request"])
     if action == "review":
         return ask(event["request"])
     if action == "publish":

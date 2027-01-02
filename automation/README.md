@@ -3,14 +3,31 @@
 The build runs untrusted contributors' code with a read-only checkout and no deployment
 identity. After CI finishes, a workflow_run handler uses the matching main commit.
 A failed build pauses delivery without calling Bedrock. The handler checks the latest
-successful CI job and both revisions before reviewing up to 10 files, 400 changes
+successful CI job and both revisions before reviewing up to 25 files, 400 changes
 and 32,000 patch bytes. A missing or truncated patch needs a human.
-The read-only job checks out the shared reviewer at a full commit SHA. The existing
-Lambda sends one redacted request through the Japan Claude Opus 5.5 profile.
-The workflow validates a complete, ordered result for every file. A refusal,
-truncated response or uncertain verdict cannot trigger approval. Review guidance
-comes from the base branch's REVIEW.md. Check the Actions summary for findings.
-Only the verdict passes to the separate job that can write a review or merge.
+
+The read-only job verifies the OpenCodeReview v1.15.7 executable and runs it as
+a separate OS user on two Git snapshots. Only main supplies the rules. The CLI
+can read files and diffs. A loopback adapter forwards redacted messages through
+the delivery Lambda to Claude Opus 5.5 in Japan. Only the verdict reaches the
+job that can approve or merge. No additional IAM permissions are required.
+
+Every changed file must be selected and completed. Any finding blocks automation.
+Treat a missing deletion, a policy change, a tool failure or an incomplete
+response as a manual review. Check the review job summary for the result.
+
+One review can make up to eight serial requests with no retries. Each response
+is limited to 4,096 tokens. Before sending, reserve one input token per JSON
+byte plus 4,096 tokens for overhead at the five-minute cache write rate. Stop
+if that reservation and maximum output would exceed the USD 0.40 estimate.
+The adapter reconciles reported usage after each response. This is an estimate
+at Tokyo standard rates, not an account spending limit. Check the rates before
+changing models. Do not rerun a failed review to obtain a different verdict.
+
+Deploy the function first, then merge the workflow. Verify a small non-preset
+change in the Actions summary. To roll back, revert the workflow and runner
+together before restoring the old Lambda package. The previous review action
+remains available during this transition.
 
 ## Offline review replay
 

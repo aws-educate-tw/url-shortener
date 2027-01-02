@@ -1,6 +1,13 @@
-"""Review public patches as data. There are no model tools or repository credentials."""
+"""Broker local OpenCodeReview requests through the existing delivery function."""
+from http.server import BaseHTTPRequestHandler
+import json
 import os
+from pathlib import Path
 import re
+import secrets
+import subprocess
+
+import replay
 
 HIDDEN = re.compile(
     r"(?i)-----BEGIN [A-Z ]*PRIVATE KEY|(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{20,}"
@@ -10,20 +17,97 @@ HIDDEN = re.compile(
 )
 
 
-def review(files, policy, invoke):
-    # This import exists only in the read-only job, from a pinned checkout.
-    from shared.delivery import review as shared
+class Messages(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
 
-    patches = [{"file": f["filename"], "patch": HIDDEN.sub("[redacted]", f["patch"])} for f in files]
-    if any(HIDDEN.search(f["file"]) for f in patches):
-        return "partial"
-    request = shared.build_request(patches, HIDDEN.sub("[redacted]", policy))
-    rows = shared.check(invoke("review", request=request), patches)
+    def do_POST(self):
+        server = self.server
+        server.calls += 1
+        bridge = server.bridge
+        try:
+            length = int(self.headers["Content-Length"])
+            replay.require(self.path == "/v1/messages" and getattr(server, "ready", False)
+                           and self.headers["Authorization"] == "Bearer " + bridge.key
+                           and not getattr(server, "failed", False) and 0 < length <= 52000, "request")
+            response = bridge.send(json.loads(self.rfile.read(length)))
+            data = json.dumps(response).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(data)
+        except Exception:
+            server.failed = True
+            self.send_error(400)
+
+
+def redact(item):
+    if isinstance(item, dict):
+        replay.require(item.get("cache_control", {}).get("ttl", "5m") == "5m", "cache duration")
+        for key, value in item.items():
+            if key in ("content", "text") and isinstance(value, str):
+                item[key] = HIDDEN.sub("[redacted]", value)
+            else:
+                redact(value)
+    elif isinstance(item, list):
+        for value in item:
+            redact(value)
+
+
+class Bridge:
+    handler = Messages
+    model = "jp.anthropic.claude-opus-5-5"
+
+    def __init__(self, files, invoke):
+        self.invoke = invoke
+        self.files = {f["filename"] for f in files}
+        self.key = secrets.token_hex(24)
+        self.spent = self.calls = 0
+        rules = json.loads(replay.RULE)
+        rules["rules"][0]["rule"] = (Path(__file__).resolve().parents[1] / "REVIEW.md").read_text()
+        self.rule = json.dumps(rules).encode()
+
+    def send(self, request):
+        replay.require(request["model"] == self.model and self.calls < 8, "model or request limit")
+        tools = {"submit_review_groups", "task_done", "code_comment", "code_search",
+                 "file_read", "file_read_diff", "file_find"}
+        replay.require(all(tool["name"] in tools for tool in request["tools"]), "unknown tool")
+        for message in request["messages"]:
+            if message["role"] == "user":
+                redact(message)
+        request["max_tokens"] = min(request["max_tokens"], 4096)
+        # Reserve in nano-USD at Tokyo rates. Allow a token per byte plus tool overhead.
+        reserve = (len(json.dumps(request)) + 4096) * 5500 + request["max_tokens"] * 22000
+        replay.require(self.spent + reserve <= 400_000_000, "budget")
+        self.calls += 1
+        result = self.invoke("ocr", request=request)
+        usage = result["usage"]
+        tokens = [usage["input_tokens"], usage["output_tokens"],
+                  usage.get("cache_read_input_tokens", 0), usage.get("cache_creation_input_tokens", 0)]
+        replay.require(all(type(t) is int and t >= 0 for t in tokens), "usage")
+        cost = sum(t * rate for t, rate in zip(tokens, (4400, 22000, 220, 5500)))
+        self.spent += cost
+        replay.require(0 < cost <= reserve and result["stop_reason"] in ("end_turn", "tool_use"), "response")
+        return result
+
+
+def review(files, base, head, invoke):
+    bridge = Bridge(files, invoke)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-        print("### Claude Opus 5.5 · Japan", file=summary)
-        for index, row in enumerate(rows, 1):
-            reason = row["reason"]
+        print("### OpenCodeReview · Claude Opus 5.5 · Japan", file=summary)
+        try:
+            replay.require(not any(HIDDEN.search(f) for f in bridge.files), "private path")
+            cli = Path(os.environ["RUNNER_TEMP"]) / "ocr"
+            comments = replay.replay(cli, (base, head), {}, live=bridge)
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, replay.Incomplete):
+            print("Incomplete review. Check coverage, request limits and model availability.", file=summary)
+            return "partial"
+        finally:
+            print(f"{bridge.calls} requests, estimated usage reported USD {bridge.spent / 1e9:.4f}", file=summary)
+        for item in comments:
+            reason = item["content"].strip()
             if HIDDEN.search(reason) or re.search(r"[^ -~]|[<>@!\[\]$`]|://|[\w-]{35}", reason):
                 reason = "Details withheld. Inspect this file manually."
-            print(f"- File {index} · **{row['status']}** · {reason}", file=summary)
-    return "clear" if all(row["status"] == "pass" for row in rows) else "findings"
+            index = next(i for i, f in enumerate(files, 1) if f["filename"] == item["path"])
+            print(f"- File {index}, line {item['start_line']} · {reason}", file=summary)
+    return "findings" if comments else "clear"
