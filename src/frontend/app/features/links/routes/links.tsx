@@ -1,8 +1,8 @@
 import { env } from "@/core/config/env";
 import { isAxiosError } from "axios";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -128,11 +128,42 @@ export default function LinksRoute() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, error, refetch } = useQuery({
+  const [draft, setDraft] = useState("");
+  const [search, setSearch] = useState("");
+  const {
+    data, isLoading, isError, error, refetch, fetchNextPage,
+    hasNextPage, isFetching, isFetchNextPageError,
+  } = useInfiniteQuery({
     queryKey: ["links", selectedDomain],
-    queryFn: () => listShortUrls(selectedDomain),
+    refetchOnWindowFocus: false,
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) =>
+      listShortUrls(selectedDomain, 20, pageParam, "DESC", signal),
+    getNextPageParam: (page, _pages, _cursor, cursors) => {
+      const next = page.next_last_evaluated_key;
+      return next && !cursors.includes(next) ? next : undefined;
+    },
     retry: false,
   });
+
+  // Only an explicit search requests pages beyond the visible list.
+  useEffect(() => {
+    if (search && hasNextPage && !isFetching && !isError) {
+      void fetchNextPage({ cancelRefetch: false });
+    }
+  }, [search, hasNextPage, isFetching, isError, fetchNextPage]);
+
+  const repeated = !hasNextPage && !!data?.pages.at(-1)?.next_last_evaluated_key;
+  const unique = new Map<string, ShortUrl>();
+  for (const page of data?.pages ?? []) {
+    for (const link of page.data) {
+      if (!unique.has(link.short_code)) unique.set(link.short_code, link);
+    }
+  }
+  const links = [...unique.values()].filter((link) =>
+    !search || [`https://${link.domain}/${link.short_code}`, link.long_url, link.note]
+      .some((value) => value?.toLowerCase().includes(search))
+  );
 
   const refreshLinks = () => {
     queryClient.invalidateQueries({ queryKey: ["links"] });
@@ -142,6 +173,8 @@ export default function LinksRoute() {
   const createMutation = useMutation({
     mutationFn: createShortUrl,
     onSuccess: (data, variables) => {
+      setDraft("");
+      setSearch("");
       refreshLinks();
       setIsCreateOpen(false);
       const shortUrl =
@@ -532,6 +565,37 @@ export default function LinksRoute() {
         </div>
       </div>
 
+      <form
+        role="search"
+        className="flex gap-2 sm:max-w-lg"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearch(draft.trim().toLowerCase());
+        }}
+      >
+        <Input
+          type="search"
+          aria-label="Search links, destinations and notes"
+          placeholder="Find links or notes"
+          className="h-11 min-w-0 md:h-10"
+          value={draft}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            setSearch("");
+          }}
+        />
+        {search ? (
+          <Button type="button" variant="outline" className="h-11 md:h-10"
+            aria-label="Clear search" onClick={() => { setDraft(""); setSearch(""); }}>
+            Clear
+          </Button>
+        ) : (
+          <Button type="submit" variant="outline" className="h-11 md:h-10">
+            Search
+          </Button>
+        )}
+      </form>
+
       <div className="rounded-md border">
         <Table className="table-fixed">
           <TableHeader className="hidden xl:table-header-group">
@@ -548,7 +612,7 @@ export default function LinksRoute() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {isError ? (
+            {isError && !data ? (
               <TableRow>
                 <TableCell colSpan={7} className="text-center">
                   <p role="alert" className="mb-2 text-muted-foreground">
@@ -571,14 +635,14 @@ export default function LinksRoute() {
                   </TableCell>
                 </TableRow>
               ))
-            ) : data?.data?.length === 0 ? (
+            ) : !links.length && !isFetching && !isError && !hasNextPage && !repeated ? (
               <TableRow>
                 <TableCell colSpan={7} className="h-24 text-center">
-                  No links found. Create one to get started.
+                  {search ? "No links match your search." : "No links found. Create one to get started."}
                 </TableCell>
               </TableRow>
             ) : (
-              data?.data?.map((link) => {
+              links.map((link) => {
                 const status = linkStatus(link);
                 const shortUrl = `https://${link.domain}/${link.short_code}`;
                 return (
@@ -720,6 +784,29 @@ export default function LinksRoute() {
           </TableBody>
         </Table>
       </div>
+      {data && (
+        <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+          {isError || repeated ? (
+            <>
+              <p role="alert">
+                {repeated ? "The service repeated a page. Results may be incomplete."
+                  : "Could not load all links. Results may be incomplete."}
+              </p>
+              <Button variant="outline" className="h-11 md:h-10" disabled={isFetching}
+                onClick={() => isFetchNextPageError ? fetchNextPage() : refetch()}>
+                Try again
+              </Button>
+            </>
+          ) : search ? (
+            <p role="status">{hasNextPage || isFetching ? "Searching all links…" : `Matches: ${links.length}`}</p>
+          ) : hasNextPage && (
+            <Button variant="outline" className="h-11 md:h-10" disabled={isFetching}
+              onClick={() => fetchNextPage()}>
+              {isFetching ? "Loading…" : "Load more"}
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }
