@@ -159,7 +159,7 @@ export function ChannelLinks({ presets, destination, tags, locked, setLocked }: 
               <div className="flex flex-wrap gap-2">
                 <CopyButton key={value} type="button" textToCopy={value} disabled={!ready}
                   className="h-11 px-3 text-sm">{created ? "Copy link" : "Copy URL"}</CopyButton>
-                {created && signedIn && <LinkQr url={value} />}
+                {created && signedIn && <LinkQr domain={domain} code={code} />}
                 {created && (
                   <Button asChild variant="outline" size="sm" className="h-11">
                     <Link to={`/dashboard/analytics?short_code=${code}`} target="_blank" rel="noopener noreferrer">

@@ -714,8 +714,8 @@ export default function LinksRoute() {
                       {new Date(link.created_at).toLocaleDateString()}
                     </TableCell>
                     <TableCell className="col-start-3 row-start-1 self-start justify-self-end p-0 xl:p-4">
-                      {status === "Active" && link.domain && link.short_code && (
-                        <LinkQr url={shortUrl} compact expires={link.expire_at} />
+                      {status === "Active" && link.domain?.toLowerCase() === selectedDomain.toLowerCase() && (
+                        <LinkQr domain={link.domain} code={link.short_code} compact expires={link.expire_at} />
                       )}
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>

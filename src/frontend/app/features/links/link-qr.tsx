@@ -3,7 +3,6 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { env } from "@/core/config/env";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -41,39 +40,29 @@ async function prepareFile(svg: SVGSVGElement, name: string, format: "png" | "sv
 }
 
 interface Props {
-  // Callers supply a confirmed active link, never a destination or a draft.
-  url: string;
+  // Pass the selected domain and alias of a confirmed active link.
+  domain: string;
+  code: string;
   compact?: boolean;
   expires?: string | null;
 }
 
-export function LinkQr({ url, compact, expires }: Props) {
+export function LinkQr({ domain, code, compact, expires }: Props) {
   const svg = useRef<SVGSVGElement>(null);
-  const [open, setOpen] = useState(false);
+  const [now, setNow] = useState(Date.now);
   const deadline = expires ? Date.parse(expires) : Infinity;
 
+  // The action must disappear at expiry even when the preview is closed.
   useEffect(() => {
-    if (!open || !Number.isFinite(deadline)) return;
-    let timer: number;
-    function checkExpiry() {
-      const remaining = deadline - Date.now();
-      if (remaining > 0) {
-        // Long-lived links can exceed the browser's maximum timeout.
-        timer = window.setTimeout(checkExpiry, Math.min(remaining, 2_147_483_647));
-      } else {
-        setOpen(false);
-        toast.error("This link has expired.");
-      }
-    }
-    checkExpiry();
+    if (!Number.isFinite(deadline) || deadline <= now) return;
+    const delay = Math.min(deadline - Date.now(), 2_147_483_647);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
     return () => window.clearTimeout(timer);
-  }, [open, deadline]);
+  }, [deadline, now]);
 
-  // A scan must reach the same single alias on the configured redirect host.
-  const prefix = `https://${env.VITE_SHORT_DOMAIN}/`;
-  if (!(deadline > Date.now()) || !url.startsWith(prefix)) return null;
-  const code = url.slice(prefix.length);
+  if (!(deadline > now) || !/^[a-z0-9.-]+$/i.test(domain)) return null;
   if (!code || code === "." || code === ".." || /[\s/?#%\\]/.test(code)) return null;
+  const url = `https://${domain}/${code}`;
   const name = code.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
   // A level M code holds at most 2,331 bytes in byte mode.
   if (new TextEncoder().encode(url).length > 2331) return null;
@@ -91,7 +80,7 @@ export function LinkQr({ url, compact, expires }: Props) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog>
       <DialogTrigger asChild>
         <Button type="button" aria-label="QR code" title="QR code"
           variant={compact ? "ghost" : "outline"} size={compact ? "icon" : "sm"}

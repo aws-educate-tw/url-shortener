@@ -587,14 +587,17 @@ test.describe("dashboard states", () => {
     );
   });
 
-  test("An open QR code disappears at expiry", async ({ page }) => {
+  test("Open and closed QR codes disappear at expiry", async ({ page }) => {
     await signedIn(page);
     await page.clock.install({ time: new Date("2027-01-06T08:58:00Z") });
-    await page.route("**/short-urls?*", (route) =>
-      route.fulfill({ json: { data: [{ ...link, expire_at: "2027-01-06T09:00:00Z" }] } })
-    );
+    const data = ["first", "second"].map((short_code) => ({
+      ...link, domain: link.domain.toUpperCase(), short_code, expire_at: "2027-01-06T09:00:00Z",
+    }));
+    await page.route("**/short-urls?*", (route) => route.fulfill({ json: { data } }));
     await page.goto("/dashboard/links");
-    await page.getByRole("button", { name: "QR code" }).click();
+    const actions = page.getByRole("button", { name: "QR code" });
+    await expect(actions).toHaveCount(2);
+    await actions.first().click();
     const preview = page.getByRole("img", { name: "Short link QR code" });
     await expect(preview).toBeVisible();
     await page.clock.pauseAt(new Date("2027-01-06T08:59:00Z"));
@@ -602,6 +605,7 @@ test.describe("dashboard states", () => {
     await expect(preview).toBeVisible();
     await page.clock.fastForward(1_000);
     await expect(preview).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Download (PNG|SVG)/ })).toHaveCount(0);
   });
 
