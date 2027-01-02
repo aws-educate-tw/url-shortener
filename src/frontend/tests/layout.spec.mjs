@@ -77,8 +77,11 @@ async function fits(page, ...controls) {
 
 async function checkTouchTargets(...buttons) {
   for (const button of buttons) {
-    const { width, height } = await button.boundingBox();
-    expect(Math.min(width, height), String(button)).toBeGreaterThanOrEqual(44);
+    // Dialogs scale in. Measure the final target without relaxing the 44 px minimum.
+    await expect.poll(async () => {
+      const box = await button.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }, { message: String(button) }).toBeGreaterThanOrEqual(44);
   }
 }
 
@@ -313,7 +316,8 @@ for (const width of [320, 390, 1280]) {
         writes.push(data);
         if (writes.length === 2) return route.abort();
         if (writes.length === 4) return route.fulfill({ status: 409, json: {} });
-        return route.fulfill({ status: 201, json: data });
+        const short_url = "https://" + data.domain_name + "/" + data.short_code;
+        return route.fulfill({ status: 201, json: { ...data, short_url } });
       });
       await page.route("**/short-urls/*", (route) =>
         route.fulfill({ json: { ...writes[1], code: writes[1].short_code } })
@@ -423,6 +427,19 @@ test("visitors can copy channel previews without private requests", async ({ pag
   await page.getByRole("region", { name: "Newsletter" }).getByRole("button").click();
   expect(await page.evaluate(() => window.copied)).toContain("utm_source=newsletter");
   expect(requests).toEqual([]);
+});
+
+test("a different short domain cannot produce a campaign QR code", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/short-urls", (route) => {
+    const data = route.request().postDataJSON();
+    const short_url = "https://other.example.org/" + data.short_code;
+    return route.fulfill({ status: 201, json: { ...data, short_url } });
+  });
+  await openChannels(page);
+  await page.getByRole("button", { name: "Create 3 links" }).click();
+  await expect(page.getByText("Could not confirm this link.")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(0);
 });
 
 test("a taken alias is not a success and a denial stops the batch", async ({ page }) => {
@@ -606,6 +623,7 @@ test.describe("dashboard states", () => {
     await page.clock.fastForward(1_000);
     await expect(preview).toHaveCount(0);
     await expect(actions).toHaveCount(0);
+    await expect(page.getByText("Expired", { exact: true })).toHaveCount(2);
     await expect(page.getByRole("button", { name: /Download (PNG|SVG)/ })).toHaveCount(0);
   });
 

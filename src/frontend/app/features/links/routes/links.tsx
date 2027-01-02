@@ -166,6 +166,21 @@ export default function LinksRoute() {
       .some((value) => value?.toLowerCase().includes(search))
   );
 
+  // Keep the status badges in sync with expiring actions without fetching the list again.
+  const [now, setNow] = useState(Date.now);
+  let nextExpiry = Infinity;
+  for (const link of links) {
+    if (!link.expire_at || link.is_active === false) continue;
+    const expiry = Date.parse(link.expire_at);
+    if (expiry > now && expiry < nextExpiry) nextExpiry = expiry;
+  }
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const delay = Math.min(nextExpiry - Date.now(), 2_147_483_647);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry, now]);
+
   const refreshLinks = () => {
     queryClient.invalidateQueries({ queryKey: ["links"] });
     queryClient.invalidateQueries({ queryKey: ["short-urls"] });

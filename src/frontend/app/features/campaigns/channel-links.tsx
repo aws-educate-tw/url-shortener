@@ -35,7 +35,8 @@ async function createLink(channel: Channel, url: string, campaign: string) {
     const saved = await createShortUrl({
       domain_name: domain, short_code: code, long_url: url, note,
     });
-    return saved.short_code === code && saved.long_url === url &&
+    return saved.short_code === code && saved.short_url === new URL(code, shortOrigin).href &&
+      saved.long_url === url &&
       saved.is_active !== false && !saved.expire_at ? "created" : "failed";
   } catch (error) {
     if (getToken() !== session || !isAxiosError(error) || error.response?.status !== 409) throw error;
