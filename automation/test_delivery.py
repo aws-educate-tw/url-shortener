@@ -158,8 +158,8 @@ class Tests(unittest.TestCase):
         commit = dict(parents=[dict(sha="base")], author=dict(id=1), committer=dict(id=1))
         result = dict(commit_sha="head", status="completed", has_any_findings=False, has_unresolved_findings=False)
 
-        def summary(**changes):
-            state = json.dumps({"code_review": result | changes})
+        def summary(security=None, **changes):
+            state = json.dumps({"code_review": result | changes, "security_review": security})
             return dict(event="commented", user=dict(id=199175422, type="Bot"),
                         performed_via_github_app=dict(slug="chatgpt-codex-connector"),
                         body=f"<!-- codex-pull-request-review-summary -->\n<!-- codex-review-state:v1 {state} -->\n")
@@ -168,6 +168,10 @@ class Tests(unittest.TestCase):
         with patch.multiple(flow, BASE="base", HEAD="head"), patch.object(flow, "github") as github:
             github.side_effect = [commit, [clean, dict(event="reviewed")]]
             self.assertTrue(flow.original_commit(1))
+            for extra in (dict.fromkeys(result), result):
+                self.assertTrue(flow.clean_codex(summary(security=extra)))
+            for extra in ({"status": "running"}, dict(result, has_any_findings=True), dict(result, commit_sha="old")):
+                self.assertFalse(flow.clean_codex(summary(security=extra)))
             for field, value in [("committer", dict(id=2)), ("author", None), ("parents", [dict(sha="old")])]:
                 github.side_effect = [dict(commit, **{field: value}), [clean]]
                 self.assertFalse(flow.original_commit(1))

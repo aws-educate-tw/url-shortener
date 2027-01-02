@@ -99,7 +99,8 @@ GitHub must report a clean merge. The build checks the PR template and the open 
 against the branch number. The ship job checks the current PR and issue, submits an
 approval and verifies its bot identity and commit before merging.
 Require exactly one comment from the Codex GitHub App and its bot. Its review must
-be complete on the current head with no findings. Check again before merging.
+be complete on the current head with no findings. Apply the same rule to
+any requested Codex security review. Check again before merging.
 Missing or unreadable results, other comments, labels, review requests, additional
 reviews, drafts, forks or extra files stop automated delivery. Require one commit from the enrolled author and committer
 directly on the tested base. Any additional commit, including a repair,

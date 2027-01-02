@@ -95,9 +95,18 @@ def clean_codex(comment):
     if not marker or body.count("<!-- codex-review-state:") != 1:
         return False
     try:
-        review = json.loads(marker[1])["code_review"]
-        return (review["commit_sha"] == HEAD and review["status"] == "completed"
-                and review["has_any_findings"] is False and review["has_unresolved_findings"] is False)
+        state = json.loads(marker[1])
+        checks = [state["code_review"]]
+        security = state.get("security_review")
+        if security is not None:
+            if not isinstance(security, dict):
+                return False
+            # Codex includes an all-null placeholder when no security review was requested.
+            if any(value is not None for value in security.values()):
+                checks.append(security)
+        return all(review["commit_sha"] == HEAD and review["status"] == "completed"
+                   and review["has_any_findings"] is False and review["has_unresolved_findings"] is False
+                   for review in checks)
     except (ValueError, TypeError, KeyError):
         return False
 
