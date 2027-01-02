@@ -3,6 +3,7 @@ import { QRCodeSVG } from "qrcode.react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { env } from "@/core/config/env";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -40,6 +41,7 @@ async function prepareFile(svg: SVGSVGElement, name: string, format: "png" | "sv
 }
 
 interface Props {
+  // Callers supply a confirmed active link, never a destination or a draft.
   url: string;
   compact?: boolean;
   expires?: string | null;
@@ -67,21 +69,18 @@ export function LinkQr({ url, compact, expires }: Props) {
     return () => window.clearTimeout(timer);
   }, [open, deadline]);
 
-  if (!(deadline > Date.now()) || /\s/.test(url)) return null;
-  let link: URL;
-  try {
-    link = new URL(url);
-  } catch {
-    return null;
-  }
-  if (link.protocol !== "https:" || link.username || link.password) return null;
-  const name = link.pathname.split("/").pop()?.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
+  // A scan must reach the same single alias on the configured redirect host.
+  const prefix = `https://${env.VITE_SHORT_DOMAIN}/`;
+  if (!(deadline > Date.now()) || !url.startsWith(prefix)) return null;
+  const code = url.slice(prefix.length);
+  if (!code || code === "." || code === ".." || /[\s/?#%\\]/.test(code)) return null;
+  const name = code.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 80);
   // A level M code holds at most 2,331 bytes in byte mode.
-  if (!name || new TextEncoder().encode(url).length > 2331) return null;
+  if (new TextEncoder().encode(url).length > 2331) return null;
 
   async function save(format: "png" | "svg") {
     const preview = svg.current;
-    if (!preview || !name) return;
+    if (!preview) return;
     try {
       const file = await prepareFile(preview, name, format);
       if (Date.now() >= deadline) return toast.error("This link has expired.");
@@ -105,7 +104,7 @@ export function LinkQr({ url, compact, expires }: Props) {
           <DialogTitle>QR code</DialogTitle>
           <DialogDescription className="[overflow-wrap:anywhere]">{url}</DialogDescription>
         </DialogHeader>
-        <QRCodeSVG ref={svg} value={url} level="M" marginSize={4} size={1024}
+        <QRCodeSVG key={url} ref={svg} value={url} level="M" marginSize={4} size={1024}
           aria-label="Short link QR code" className="mx-auto h-auto w-full max-w-[min(14rem,38dvh)]" />
         <p className="text-sm text-muted-foreground">
           Scans count as clicks on this link. Use Printed poster in Campaigns to track print separately.

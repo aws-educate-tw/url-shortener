@@ -502,6 +502,8 @@ test.describe("dashboard states", () => {
               expire_at: "2000-01-01T00:00:00Z",
               click_count: 0,
             },
+            { ...link, short_code: "offsite", domain: "other.example.org", is_active: true },
+            { ...link, short_code: "ambiguous/alias", is_active: true },
             { ...link, short_code: "legacy" },
           ],
         },
@@ -517,7 +519,7 @@ test.describe("dashboard states", () => {
     await expect(row.getByLabel("Click count unavailable")).toBeVisible();
     await expect(page.getByText("Expired", { exact: true })).toBeVisible();
     await expect(page.getByText("0 clicks", { exact: true })).toBeVisible();
-    await expect(page.getByText("Active", { exact: true })).toBeVisible();
+    await expect(page.getByText("Active", { exact: true })).toHaveCount(3);
     await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(1);
     await fits(page, row);
     await row.getByRole("button", { name: "Open menu" }).click();
