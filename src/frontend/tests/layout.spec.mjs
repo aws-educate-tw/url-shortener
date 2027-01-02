@@ -77,8 +77,11 @@ async function fits(page, ...controls) {
 
 async function checkTouchTargets(...buttons) {
   for (const button of buttons) {
-    const { width, height } = await button.boundingBox();
-    expect(Math.min(width, height), String(button)).toBeGreaterThanOrEqual(44);
+    // Dialogs scale in. Measure the final target without relaxing the 44 px minimum.
+    await expect.poll(async () => {
+      const box = await button.boundingBox();
+      return box ? Math.min(box.width, box.height) : 0;
+    }, { message: String(button) }).toBeGreaterThanOrEqual(44);
   }
 }
 
@@ -175,6 +178,35 @@ for (const width of [320, 390, 1280]) {
       await page.getByRole("button", { name: "Clear search" }).click();
       await expect(rows).toHaveCount(45);
       expect(requests).toHaveLength(7);
+    });
+
+    test("Links downloads a QR code without creating another link", async ({ page }) => {
+      // Older mobile browsers support the URL constructor without URL.canParse.
+      await page.addInitScript(() => { URL.canParse = undefined; });
+      await signedIn(page);
+      const writes = [];
+      page.on("request", (request) => {
+        if (request.method() !== "GET" && request.url().includes("/short-urls")) writes.push(request.method());
+      });
+      await page.goto("/dashboard/links");
+      const open = page.getByRole("button", { name: "QR code" });
+      await fits(page, open);
+      if (phone) await checkTouchTargets(open);
+      await open.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("https://" + link.domain + "/" + link.short_code);
+      await expect(dialog.getByRole("img", { name: "Short link QR code" })).toBeVisible();
+      for (const format of ["PNG", "SVG"]) {
+        const button = dialog.getByRole("button", { name: "Download " + format });
+        await reachable(page, dialog, button);
+        if (phone) await checkTouchTargets(button);
+        const [file] = await Promise.all([page.waitForEvent("download"), button.press("Enter")]);
+        expect(file.suggestedFilename()).toBe("qr-" + link.short_code + "." + format.toLowerCase());
+        expect(await file.failure()).toBeNull();
+      }
+      await page.keyboard.press("Escape");
+      await expect(open).toBeFocused();
+      expect(writes).toEqual([]);
     });
 
     test("Links keeps management and the create form reachable", async ({
@@ -276,6 +308,7 @@ for (const width of [320, 390, 1280]) {
     });
 
     test("Campaigns retries only the unresolved channel with the same code", async ({ page }) => {
+      await page.addInitScript(() => { URL.canParse = undefined; });
       await signedIn(page);
       const writes = [];
       await page.route("**/short-urls", (route) => {
@@ -283,7 +316,8 @@ for (const width of [320, 390, 1280]) {
         writes.push(data);
         if (writes.length === 2) return route.abort();
         if (writes.length === 4) return route.fulfill({ status: 409, json: {} });
-        return route.fulfill({ status: 201, json: data });
+        const short_url = "https://" + data.domain_name + "/" + data.short_code;
+        return route.fulfill({ status: 201, json: { ...data, short_url } });
       });
       await page.route("**/short-urls/*", (route) =>
         route.fulfill({ json: { ...writes[1], code: writes[1].short_code } })
@@ -310,6 +344,7 @@ for (const width of [320, 390, 1280]) {
       expect(writes.map((row) => row.long_url)).toEqual(previews);
       expect(new Set(writes.map((row) => row.short_code)).size).toBe(3);
       await expect(button("Copy link")).toHaveCount(2);
+      await expect(button("QR code")).toHaveCount(2);
       await expect(page.getByLabel("Destination URL")).toBeDisabled();
       const newsletter = page.getByRole("region", { name: "Newsletter" });
       expect(writes[0].note).toBe("Spring & summer · Newsletter");
@@ -325,7 +360,14 @@ for (const width of [320, 390, 1280]) {
       const channel = page.getByRole("region", { name: "LinkedIn post" });
       const copy = channel.getByRole("button", { name: "Copy link" });
       const report = channel.getByRole("link", { name: "Analytics" });
-      await fits(page, channel, copy, report);
+      const qr = channel.getByRole("button", { name: "QR code" });
+      await fits(page, channel, copy, qr, report);
+      const shortUrl = await channel.locator("output").innerText();
+      await qr.click();
+      await expect(page.getByRole("dialog")).toContainText(shortUrl);
+      await page.keyboard.press("Escape");
+      await expect(qr).toBeFocused();
+      expect(writes).toHaveLength(4);
       if (phone) await checkTouchTargets(copy, report);
       await copy.click();
       await expect.poll(() => page.evaluate(() => window.copied)).toBe(
@@ -381,9 +423,23 @@ test("visitors can copy channel previews without private requests", async ({ pag
   });
   await openChannels(page);
   await expect(page.getByRole("link", { name: "Sign in to create links" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(0);
   await page.getByRole("region", { name: "Newsletter" }).getByRole("button").click();
   expect(await page.evaluate(() => window.copied)).toContain("utm_source=newsletter");
   expect(requests).toEqual([]);
+});
+
+test("a different short domain cannot produce a campaign QR code", async ({ page }) => {
+  await signedIn(page);
+  await page.route("**/short-urls", (route) => {
+    const data = route.request().postDataJSON();
+    const short_url = "https://other.example.org/" + data.short_code;
+    return route.fulfill({ status: 201, json: { ...data, short_url } });
+  });
+  await openChannels(page);
+  await page.getByRole("button", { name: "Create 3 links" }).click();
+  await expect(page.getByText("Could not confirm this link.")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(0);
 });
 
 test("a taken alias is not a success and a denial stops the batch", async ({ page }) => {
@@ -463,6 +519,8 @@ test.describe("dashboard states", () => {
               expire_at: "2000-01-01T00:00:00Z",
               click_count: 0,
             },
+            { ...link, short_code: "offsite", domain: "other.example.org", is_active: true },
+            { ...link, short_code: "ambiguous/alias", is_active: true },
             { ...link, short_code: "legacy" },
           ],
         },
@@ -478,7 +536,8 @@ test.describe("dashboard states", () => {
     await expect(row.getByLabel("Click count unavailable")).toBeVisible();
     await expect(page.getByText("Expired", { exact: true })).toBeVisible();
     await expect(page.getByText("0 clicks", { exact: true })).toBeVisible();
-    await expect(page.getByText("Active", { exact: true })).toBeVisible();
+    await expect(page.getByText("Active", { exact: true })).toHaveCount(3);
+    await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(1);
     await fits(page, row);
     await row.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
@@ -543,6 +602,29 @@ test.describe("dashboard states", () => {
     await expect(page.getByText(link.short_code, { exact: true })).toHaveCount(
       0
     );
+  });
+
+  test("Open and closed QR codes disappear at expiry", async ({ page }) => {
+    await signedIn(page);
+    await page.clock.install({ time: new Date("2027-01-06T08:58:00Z") });
+    const data = ["first", "second"].map((short_code) => ({
+      ...link, domain: link.domain.toUpperCase(), short_code, expire_at: "2027-01-06T09:00:00Z",
+    }));
+    await page.route("**/short-urls?*", (route) => route.fulfill({ json: { data } }));
+    await page.goto("/dashboard/links");
+    const actions = page.getByRole("button", { name: "QR code" });
+    await expect(actions).toHaveCount(2);
+    await actions.first().click();
+    const preview = page.getByRole("img", { name: "Short link QR code" });
+    await expect(preview).toBeVisible();
+    await page.clock.pauseAt(new Date("2027-01-06T08:59:00Z"));
+    await page.clock.fastForward(59_000);
+    await expect(preview).toBeVisible();
+    await page.clock.fastForward(1_000);
+    await expect(preview).toHaveCount(0);
+    await expect(actions).toHaveCount(0);
+    await expect(page.getByText("Expired", { exact: true })).toHaveCount(2);
+    await expect(page.getByRole("button", { name: /Download (PNG|SVG)/ })).toHaveCount(0);
   });
 
   test("Links stops on a repeated cursor without a false empty result", async ({ page }) => {

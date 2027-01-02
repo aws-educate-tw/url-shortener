@@ -69,6 +69,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ToastContent } from "@/components/common/toast-content";
 import { CopyButton } from "@/components/common/copy-button";
+import { LinkQr } from "../link-qr";
 
 import {
   listShortUrls,
@@ -164,6 +165,21 @@ export default function LinksRoute() {
     !search || [`https://${link.domain}/${link.short_code}`, link.long_url, link.note]
       .some((value) => value?.toLowerCase().includes(search))
   );
+
+  // Keep the status badges in sync with expiring actions without fetching the list again.
+  const [now, setNow] = useState(Date.now);
+  let nextExpiry = Infinity;
+  for (const link of links) {
+    if (!link.expire_at || link.is_active === false) continue;
+    const expiry = Date.parse(link.expire_at);
+    if (expiry > now && expiry < nextExpiry) nextExpiry = expiry;
+  }
+  useEffect(() => {
+    if (!Number.isFinite(nextExpiry)) return;
+    const delay = Math.min(nextExpiry - Date.now(), 2_147_483_647);
+    const timer = window.setTimeout(() => setNow(Date.now()), delay);
+    return () => window.clearTimeout(timer);
+  }, [nextExpiry, now]);
 
   const refreshLinks = () => {
     queryClient.invalidateQueries({ queryKey: ["links"] });
@@ -606,7 +622,7 @@ export default function LinksRoute() {
               <TableHead className="w-24">Clicks</TableHead>
               <TableHead className="w-28">Status</TableHead>
               <TableHead className="w-32">Created</TableHead>
-              <TableHead className="w-16">
+              <TableHead className="w-24">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
@@ -713,6 +729,9 @@ export default function LinksRoute() {
                       {new Date(link.created_at).toLocaleDateString()}
                     </TableCell>
                     <TableCell className="col-start-3 row-start-1 self-start justify-self-end p-0 xl:p-4">
+                      {status === "Active" && link.domain?.toLowerCase() === selectedDomain.toLowerCase() && (
+                        <LinkQr domain={link.domain} code={link.short_code} compact expires={link.expire_at} />
+                      )}
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                           <Button
