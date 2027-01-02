@@ -123,6 +123,60 @@ for (const width of [320, 390, 1280]) {
       expect(requests).toEqual([]);
     });
 
+    test("Links pages newest first and searches on submit", async ({ page }) => {
+      await signedIn(page);
+      const requests = [];
+      const items = Array.from({ length: 45 }, (_, i) => ({
+        ...link, short_code: "share-" + (45 - i),
+        long_url: "https://example.org/event/" + i, note: i === 44 ? "Workshop" : "",
+      }));
+      let fail = true;
+      await page.route("**/short-urls?*", (route) => {
+        const params = new URL(route.request().url()).searchParams;
+        const start = Number(params.get("next_token"));
+        requests.push([start, params.get("sort_order"), params.get("limit")]);
+        if (start === 20 && fail) {
+          fail = false;
+          return route.fulfill({ status: 503, json: {} });
+        }
+        return route.fulfill({ json: {
+          data: items.slice(start, start + 20),
+          next_last_evaluated_key: start < 40 ? String(start + 20) : null,
+        } });
+      });
+      await page.goto("/dashboard/links");
+      const rows = page.getByRole("link", { name: /^share-/ });
+      const more = page.getByRole("button", { name: "Load more" });
+      const input = page.getByRole("searchbox");
+      await expect(rows).toHaveCount(20);
+      expect(requests).toEqual([[0, "DESC", "20"]]);
+      await fits(page, input, more);
+      if (phone) await checkTouchTargets(input, more);
+      await more.click();
+      await expect(page.getByRole("alert")).toBeVisible();
+      await expect(rows).toHaveCount(20);
+      await page.getByRole("button", { name: "Try again" }).click();
+      await expect(rows).toHaveCount(40);
+      await more.click();
+      await expect(rows).toHaveCount(45);
+      await expect(more).toHaveCount(0);
+      expect(await rows.allTextContents()).toEqual(items.map((item) => item.short_code));
+      expect(requests.map(([start]) => start)).toEqual([0, 20, 20, 40]);
+
+      await page.reload();
+      await expect(rows).toHaveCount(20);
+      await input.fill("workshop");
+      expect(requests).toHaveLength(5);
+      await input.press("Enter");
+      await expect(rows).toHaveText(["share-1"]);
+      await input.fill("event/43");
+      await input.press("Enter");
+      await expect(rows).toHaveText(["share-2"]);
+      await page.getByRole("button", { name: "Clear search" }).click();
+      await expect(rows).toHaveCount(45);
+      expect(requests).toHaveLength(7);
+    });
+
     test("Links keeps management and the create form reachable", async ({
       page,
     }) => {
@@ -491,6 +545,24 @@ test.describe("dashboard states", () => {
     );
   });
 
+  test("Links stops on a repeated cursor without a false empty result", async ({ page }) => {
+    await signedIn(page);
+    let requests = 0;
+    await page.route("**/short-urls?*", (route) => {
+      requests++;
+      return route.fulfill({ json: { data: [link], next_last_evaluated_key: "same" } });
+    });
+    await page.goto("/dashboard/links");
+    const input = page.getByRole("searchbox");
+    await input.fill("missing");
+    await input.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("repeated");
+    await expect(page.getByText(/No links/)).toHaveCount(0);
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(page.getByText(link.short_code, { exact: true })).toHaveCount(1);
+    expect(requests).toBe(2);
+  });
+
   test("an expired session asks for a new sign-in", async ({ page }) => {
     await signedIn(page);
     await page.route("**/short-urls?*", (route) =>
@@ -682,7 +754,7 @@ for (const width of [320, 390, 1280]) {
     await expect(page.getByText(/Could not confirm/)).toBeVisible();
     expect(writes).toHaveLength(1);
     await shorten.click();
-    expect(writes[1]).toEqual({ ...writes[0], long_url: link.long_url });
+    await expect.poll(() => writes[1]).toEqual({ ...writes[0], long_url: link.long_url });
     const copy = page.getByRole("button", { name: "Copy", exact: true });
     await checkTouchTargets(shorten, copy);
     await copy.click();

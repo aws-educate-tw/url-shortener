@@ -37,10 +37,13 @@ export interface ListShortUrlsResponse {
 export const listShortUrls = async (
   domain?: string,
   limit = 20,
-  nextToken?: string
+  nextToken?: string,
+  sortOrder?: "ASC" | "DESC",
+  signal?: AbortSignal
 ): Promise<ListShortUrlsResponse> => {
   const params = new URLSearchParams();
   params.append("limit", limit.toString());
+  if (sortOrder) params.append("sort_order", sortOrder);
   if (domain) {
     params.append("domain", domain);
   }
@@ -48,7 +51,8 @@ export const listShortUrls = async (
     params.append("next_token", nextToken);
   }
   const response = await apiClient.get<ListShortUrlsResponse>(
-    `/short-urls?${params.toString()}`
+    `/short-urls?${params.toString()}`,
+    { signal }
   );
   if (response.data.data === null) return { ...response.data, data: [] };
   if (!Array.isArray(response.data.data)) throw new Error("Invalid link list");
