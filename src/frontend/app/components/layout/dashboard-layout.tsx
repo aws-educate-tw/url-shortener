@@ -24,7 +24,7 @@ export default function DashboardLayout() {
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset className="min-w-0">
-        <Header showSignIn />
+        <Header showSignIn={dashboard?.params.page?.toLowerCase() !== "home"} />
         <div className="flex flex-1 flex-col gap-4 p-4 pt-0">
           <Outlet />
         </div>

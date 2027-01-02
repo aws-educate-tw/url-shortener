@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import axios from "axios";
 import { env } from "../../../core/config/env";
 import { z } from "zod";
@@ -15,11 +16,10 @@ export interface LoginResponse {
   access_token: string;
 }
 
-export interface User {
-  email: string;
-  user_id: string;
-  username: string;
-}
+const profile = z.object({
+  username: z.string().trim().min(1),
+  email: z.string().trim().min(1),
+});
 
 const authClient = axios.create({
   baseURL: env.VITE_AUTH_API_URL,
@@ -49,7 +49,12 @@ export const login = async (
   return response.data;
 };
 
-export const getUserMe = async (): Promise<User> => {
-  const response = await authClient.get<User>("/auth/users/me");
-  return response.data;
-};
+export const accountQuery = queryOptions({
+  queryKey: ["user", "me"],
+  retry: false,
+  networkMode: "always",
+  queryFn: async ({ signal }) => {
+    const { data } = await authClient.get("/auth/users/me", { signal, timeout: 10_000 });
+    return profile.parse(data);
+  },
+});
