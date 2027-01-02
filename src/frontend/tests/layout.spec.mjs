@@ -872,6 +872,42 @@ test("Home keeps totals independent of missing pages and rejects denied access",
   await expect(page.getByText(/No clicks recorded/)).toBeVisible();
   await page.route("**/analytics/query", route => route.fulfill({ status: 403, json: {} }));
   await refresh.click();
-  await expect(page.getByRole("alert")).toContainText("Access denied");
+  await expect(page.getByRole("alert")).toContainText("verify access");
   await expect(page.getByText(/No clicks recorded/)).toHaveCount(0);
+});
+
+test("Home retries an unavailable account before requesting private data", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await signedIn(page);
+  const requests = [];
+  page.on("request", request => {
+    const path = new URL(request.url()).pathname;
+    if (/\/(auth\/users\/me|short-urls|analytics\/query)$/.test(path)) requests.push(path);
+  });
+  await page.route("**/auth/users/me", route => route.fulfill({ status: 503, json: {} }), { times: 1 });
+  await page.goto("/dashboard/home");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await fits(page, retry);
+  await expect(page.getByText(/Sign in/i)).toHaveCount(1);
+  await expect(page.getByText("Destination URL")).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  await retry.press("Enter");
+  await expect(page.getByText("Welcome back, Reader")).toBeVisible();
+  await expect(page).toHaveURL("/dashboard/home");
+  expect(requests[1]).toMatch(/\/auth\/users\/me$/);
+});
+
+test("Home separates rejected access from an expired session", async ({ page }) => {
+  await signedIn(page);
+  let status = 403;
+  await page.route("**/auth/users/me", route => route.fulfill({ status, json: {} }));
+  await page.goto("/dashboard/home");
+  await expect(page.getByRole("alert")).toContainText("verify access");
+  await expect(page.getByText("Try again")).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign in again" }).click();
+  await expect(page).toHaveURL("/login");
+  expect(await page.evaluate(() => localStorage.getItem("access_token"))).toBeNull();
+  status = 401;
+  await page.goto("/dashboard/home");
+  await expect(page).toHaveURL("/login?expired=1");
 });

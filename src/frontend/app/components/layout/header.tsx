@@ -14,19 +14,15 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Link, useNavigate } from "react-router-dom";
 import { getToken, removeToken } from "@/core/auth/token";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getUserMe } from "@/features/auth/api/auth";
+import { accountQuery } from "@/features/auth/api/auth";
 
 export function Header({ showSignIn }: { showSignIn: boolean }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const signedIn = Boolean(getToken());
 
-  const { data: user, isLoading } = useQuery({
-    queryKey: ["user", "me"],
-    queryFn: getUserMe,
-    enabled: signedIn,
-    retry: false,
-  });
+  const account = useQuery({ ...accountQuery, enabled: signedIn });
+  const user = account.isSuccess ? account.data : undefined;
 
   const handleSignOut = () => {
     removeToken();
@@ -39,7 +35,7 @@ export function Header({ showSignIn }: { showSignIn: boolean }) {
       <SidebarTrigger className="h-11 w-11 md:hidden" />
       <div className="ml-auto flex items-center gap-2 md:gap-4">
         <ModeToggle />
-        {!user && !isLoading && showSignIn && (
+        {!user && !account.isLoading && showSignIn && (
           <Button asChild variant="outline" size="sm" className="h-11 md:h-9">
             <Link to="/login">Sign in</Link>
           </Button>

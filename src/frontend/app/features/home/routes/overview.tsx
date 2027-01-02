@@ -1,15 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { isAxiosError } from "axios";
 import { startOfDay, subDays } from "date-fns";
-import { ArrowUpRight, BarChart2, Link2, Megaphone, RefreshCw } from "lucide-react";
+import { ArrowUpRight, BarChart2, Link2, LogIn, Megaphone, RefreshCw, ShieldQuestion, Unplug } from "lucide-react";
 import { Link, Navigate } from "react-router";
 import { z } from "zod";
 import { CopyButton } from "@/components/common/copy-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { removeToken } from "@/core/auth/token";
 import { env } from "@/core/config/env";
-import { getUserMe } from "../../auth/api/auth";
+import { accountQuery } from "../../auth/api/auth";
 import { loadCampaigns } from "../../analytics/campaigns";
 import { fetchAnalytics } from "../../analytics/components/chart-widget";
 import { QuickLink } from "../quick-link";
@@ -45,18 +46,48 @@ function channels(team: Awaited<ReturnType<typeof loadCampaigns>>, report: Await
 }
 
 export default function Overview() {
-  const user = useQuery({ retry: false, queryKey: ["user", "me"], queryFn: getUserMe });
+  const user = useQuery(accountQuery);
   const enabled = user.isSuccess;
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const links = useQuery({ ...manual, enabled, queryKey: ["links", "campaigns"], queryFn: loadCampaigns });
   const clicks = useQuery({
     ...manual, enabled, queryKey: ["analytics", "home", zone, startOfDay(new Date())], queryFn: () => loadClicks(zone),
   });
-  if (user.isPending) return <Skeleton className="mt-4 h-32" />;
+  if (user.isPending && !user.isFetched) return <Skeleton className="mt-4 h-32" />;
   if (isAxiosError(user.error) && user.error.response?.status === 401) return <Navigate replace to="/login?expired=1" />;
   const denied = [user, links, clicks].some(q => isAxiosError(q.error) && q.error.response?.status === 403);
-  if (user.isError || denied) return <p role="alert" className="pt-4">{denied ? "Access denied." : "Account unavailable."}
-    <Button variant="link" asChild><Link to="/login">Sign in</Link></Button></p>;
+  if (!user.isSuccess || denied) {
+    const Icon = denied ? ShieldQuestion : Unplug;
+    return (
+      <div className="m-auto flex w-full max-w-sm flex-col items-center py-8 text-center">
+        <div className="mb-6 rounded-2xl bg-chart-2/10 p-4 text-chart-2 ring-8 ring-chart-2/5">
+          <Icon className="size-8" strokeWidth={1.8} aria-hidden="true" />
+        </div>
+        <div role="alert">
+          <h2 className="text-balance text-2xl font-bold tracking-tight">
+            {denied ? "We couldn’t verify access" : "We couldn’t load your account"}
+          </h2>
+          <p className="mt-2 text-pretty text-sm leading-6 text-muted-foreground">
+            {denied ? "Your session may have expired. Sign in again or use a different account."
+              : "Check your connection and try again."}
+          </p>
+        </div>
+        <div className="mt-6 flex w-full flex-col justify-center gap-2 min-[420px]:flex-row">
+          {!denied && (
+            <Button className="h-11" aria-disabled={user.isFetching}
+              onClick={() => user.refetch({ cancelRefetch: false })}>
+              <RefreshCw className={user.isFetching ? "motion-safe:animate-spin" : ""} />
+              {user.isFetching ? "Checking…" : "Try again"}
+            </Button>
+          )}
+          <Button className="h-11" variant={denied ? "default" : "outline"}
+            onClick={() => { removeToken(); window.location.replace("/login"); }}>
+            {denied && <LogIn />} Sign in again
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   const team = links.data;
   const report = clicks.data;
