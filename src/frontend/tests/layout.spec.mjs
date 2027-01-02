@@ -177,6 +177,33 @@ for (const width of [320, 390, 1280]) {
       expect(requests).toHaveLength(7);
     });
 
+    test("Links downloads a QR code without creating another link", async ({ page }) => {
+      await signedIn(page);
+      const writes = [];
+      page.on("request", (request) => {
+        if (request.method() !== "GET" && request.url().includes("/short-urls")) writes.push(request.method());
+      });
+      await page.goto("/dashboard/links");
+      const open = page.getByRole("button", { name: "QR code" });
+      await fits(page, open);
+      if (phone) await checkTouchTargets(open);
+      await open.press("Enter");
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toContainText("https://" + link.domain + "/" + link.short_code);
+      await expect(dialog.getByRole("img", { name: "Short link QR code" })).toBeVisible();
+      for (const format of ["PNG", "SVG"]) {
+        const button = dialog.getByRole("button", { name: "Download " + format });
+        await reachable(page, dialog, button);
+        if (phone) await checkTouchTargets(button);
+        const [file] = await Promise.all([page.waitForEvent("download"), button.press("Enter")]);
+        expect(file.suggestedFilename()).toBe("qr-" + link.short_code + "." + format.toLowerCase());
+        expect(await file.failure()).toBeNull();
+      }
+      await page.keyboard.press("Escape");
+      await expect(open).toBeFocused();
+      expect(writes).toEqual([]);
+    });
+
     test("Links keeps management and the create form reachable", async ({
       page,
     }) => {
@@ -310,6 +337,7 @@ for (const width of [320, 390, 1280]) {
       expect(writes.map((row) => row.long_url)).toEqual(previews);
       expect(new Set(writes.map((row) => row.short_code)).size).toBe(3);
       await expect(button("Copy link")).toHaveCount(2);
+      await expect(button("QR code")).toHaveCount(2);
       await expect(page.getByLabel("Destination URL")).toBeDisabled();
       const newsletter = page.getByRole("region", { name: "Newsletter" });
       expect(writes[0].note).toBe("Spring & summer · Newsletter");
@@ -325,7 +353,14 @@ for (const width of [320, 390, 1280]) {
       const channel = page.getByRole("region", { name: "LinkedIn post" });
       const copy = channel.getByRole("button", { name: "Copy link" });
       const report = channel.getByRole("link", { name: "Analytics" });
-      await fits(page, channel, copy, report);
+      const qr = channel.getByRole("button", { name: "QR code" });
+      await fits(page, channel, copy, qr, report);
+      const shortUrl = await channel.locator("output").innerText();
+      await qr.click();
+      await expect(page.getByRole("dialog")).toContainText(shortUrl);
+      await page.keyboard.press("Escape");
+      await expect(qr).toBeFocused();
+      expect(writes).toHaveLength(4);
       if (phone) await checkTouchTargets(copy, report);
       await copy.click();
       await expect.poll(() => page.evaluate(() => window.copied)).toBe(
@@ -381,6 +416,7 @@ test("visitors can copy channel previews without private requests", async ({ pag
   });
   await openChannels(page);
   await expect(page.getByRole("link", { name: "Sign in to create links" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(0);
   await page.getByRole("region", { name: "Newsletter" }).getByRole("button").click();
   expect(await page.evaluate(() => window.copied)).toContain("utm_source=newsletter");
   expect(requests).toEqual([]);
@@ -479,6 +515,7 @@ test.describe("dashboard states", () => {
     await expect(page.getByText("Expired", { exact: true })).toBeVisible();
     await expect(page.getByText("0 clicks", { exact: true })).toBeVisible();
     await expect(page.getByText("Active", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "QR code" })).toHaveCount(1);
     await fits(page, row);
     await row.getByRole("button", { name: "Open menu" }).click();
     await page.getByRole("menuitem", { name: "Edit" }).click();

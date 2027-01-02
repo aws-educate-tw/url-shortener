@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getToken } from "@/core/auth/token";
 import { env } from "@/core/config/env";
 import { createShortUrl, getShortUrl } from "../links/api/links";
+import { LinkQr } from "../links/link-qr";
 import { trackingLink, type CampaignTags } from "./links";
 
 type Preset = { name: string; source: string; medium: string };
@@ -34,7 +35,8 @@ async function createLink(channel: Channel, url: string, campaign: string) {
     const saved = await createShortUrl({
       domain_name: domain, short_code: code, long_url: url, note,
     });
-    return saved.short_code === code && saved.long_url === url ? "created" : "failed";
+    return saved.short_code === code && saved.long_url === url &&
+      saved.is_active !== false && !saved.expire_at ? "created" : "failed";
   } catch (error) {
     if (getToken() !== session || !isAxiosError(error) || error.response?.status !== 409) throw error;
     if (channel.status !== "failed") return "conflict";
@@ -157,6 +159,7 @@ export function ChannelLinks({ presets, destination, tags, locked, setLocked }: 
               <div className="flex flex-wrap gap-2">
                 <CopyButton key={value} type="button" textToCopy={value} disabled={!ready}
                   className="h-11 px-3 text-sm">{created ? "Copy link" : "Copy URL"}</CopyButton>
+                {created && signedIn && <LinkQr url={value} />}
                 {created && (
                   <Button asChild variant="outline" size="sm" className="h-11">
                     <Link to={`/dashboard/analytics?short_code=${code}`} target="_blank" rel="noopener noreferrer">
