@@ -95,11 +95,16 @@ class SnapshotTests(unittest.TestCase):
         def respond(action, request):
             self.assertEqual(action, "ocr")
             requests.append(request)
-            if len(requests) == 1:
+            if len(requests) == 1 and finding:
+                tool = "code_comment"
+                args = {"comments": [dict(path="file.py", existing_code="change", content="Check the change",
+                                          category="bug", severity="low")]}
+            elif len(requests) == 1:
                 tool = "file_read"
                 args = {"file_path": "file.py", "start_line": 1, "end_line": 1}
             else:
-                self.assertIn("change", str(request["messages"][-1]))
+                if not finding:
+                    self.assertIn("change", str(request["messages"][-1]))
                 tool, args = "task_done", {"state": "DONE"}
             return {"type": "message", "role": "assistant", "model": request["model"], "id": "msg_test",
                     "content": [{"type": "tool_use", "name": tool, "id": "test" + str(len(requests)),
@@ -108,8 +113,10 @@ class SnapshotTests(unittest.TestCase):
 
         files = [{"filename": "file.py"}]
         with patch.dict(os.environ, GITHUB_STEP_SUMMARY=os.devnull):
-            self.assertEqual(review(files, self.base, self.head, respond), "clear")
-            self.assertEqual(len(requests), 2)
+            for finding, expected in [(False, "clear"), (True, "findings")]:
+                requests.clear()
+                self.assertEqual(review(files, self.base, self.head, respond), expected)
+                self.assertEqual(len(requests), 2)
             with patch("reviewer.Bridge.send", side_effect=TimeoutError) as failed:
                 self.assertEqual(review(files, self.base, self.head, respond), "partial")
                 failed.assert_called_once()
