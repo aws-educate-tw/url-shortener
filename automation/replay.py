@@ -159,6 +159,8 @@ def replay(cli, pair, result, *, live=None):
                 "--rule", rule, "--effort", "low", "--timeout", "9" if live else "1", "--max-tokens-budget", str(BUDGET),
                 "--concurrency", "1"]
         if live:
+            # Keep all findings. The optional model filter can discard comments.
+            args.append("--no-filter")
             subprocess.run(["sudo", "-n", "chown", "-R", "nobody", tmp], check=True, env=ENV)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:

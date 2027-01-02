@@ -102,8 +102,11 @@ same revision, the independent review must be clear, the base must be unchanged 
 GitHub must report a clean merge. The build checks the PR template and the open issue
 against the branch number. The ship job checks the current PR and issue, submits an
 approval and verifies its bot identity and commit before merging.
-A label, review request, PR comment, human review, draft, fork or any extra file
-prevents automated release. Require one commit from the enrolled author and committer
+Require exactly one comment from the Codex GitHub App and its bot. Its review must
+be complete on the current head with no findings. Apply the same rule to
+any requested Codex security review. Check again before merging.
+Missing or unreadable results, other comments, labels, review requests, additional
+reviews, drafts, forks or extra files stop automated delivery. Require one commit from the enrolled author and committer
 directly on the tested base. Any additional commit, including a repair,
 or a rewritten or restored branch needs a human. Keep branch protection in place.
 A manual merge does not publish the catalog.
