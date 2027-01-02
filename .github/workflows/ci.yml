@@ -78,6 +78,16 @@ jobs:
         run: |
           python3 -m unittest discover -s automation -v
           node --test src/redirect_service/terraform/cloudfront_functions/*.test.mjs
+      - name: Test OpenCodeReview with a local model fixture
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git diff --quiet "$BASE" HEAD -- automation .github/workflows/review.yml; then
+            exit 0
+          fi
+          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/ocr" https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-linux-arm64
+          chmod 700 "$RUNNER_TEMP/ocr"
+          OCR_RUNNER_TEST=1 python3 -m unittest discover -s automation -p test_replay.py -k test_isolated_cli_round_trip -v
       - name: Frontend
         working-directory: src/frontend
         env:

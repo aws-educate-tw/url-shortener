@@ -19,7 +19,7 @@ jobs:
       github.event.workflow_run.pull_requests[0].number &&
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 6
+    timeout-minutes: 16
     permissions:
       contents: read
       actions: read
@@ -32,15 +32,19 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          sparse-checkout: automation
-      - name: Load the pinned shared reviewer
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: aws-educate-tw/.github
-          ref: d9b0af842e82a153622f49cadd98fccfe6db5ab1
-          path: automation/shared
-          sparse-checkout: delivery
-          persist-credentials: false
+          fetch-depth: 0
+      - name: Prepare public inputs without checking out the pull request
+        if: github.event.workflow_run.conclusion == 'success'
+        env:
+          NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          [[ "$NUMBER" =~ ^[0-9]+$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          git fetch --quiet --no-tags --no-recurse-submodules https://github.com/aws-educate-tw/url-shortener.git "refs/pull/$NUMBER/head"
+          test "$(git rev-parse FETCH_HEAD)" = "$HEAD_SHA"
+          python3 scripts/check_public.py "$GITHUB_SHA..$HEAD_SHA"
+          curl -fsSL --max-time 60 -o "$RUNNER_TEMP/ocr" https://github.com/alibaba/open-code-review/releases/download/v1.15.7/opencodereview-linux-arm64
+          chmod 700 "$RUNNER_TEMP/ocr"
       - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           aws-region: ${{ secrets.DELIVERY_REGION }}

@@ -1,10 +1,11 @@
-"""Exercise the pinned OpenCodeReview CLI with local responses and public Git trees."""
+"""Run pinned OpenCodeReview on isolated Git trees. The command line always uses a fixture."""
 import argparse
 import hashlib
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -126,41 +127,57 @@ def check_report(report, files):
     return {"findings": len(comments), "fixture_tokens": summary["total_tokens"]}
 
 
-def replay(cli, pair, result):
+def replay(cli, pair, result, *, live=None):
     require(hashlib.sha256(cli.read_bytes()).hexdigest() in CHECKSUMS, "checksum")
-    with tempfile.TemporaryDirectory() as tmp, HTTPServer(("127.0.0.1", 0), Fixture) as server:
+    handler = live.handler if live else Fixture
+    with tempfile.TemporaryDirectory(dir="/tmp" if live else None) as tmp, HTTPServer(("127.0.0.1", 0), handler) as server:
         repo, rule = Path(tmp) / "source", Path(tmp) / "rule.json"
-        rule.write_bytes(RULE)
+        rule.write_bytes(live.rule if live else RULE)
         files = snapshot(repo, *pair)
+        if live:
+            require(files == live.files, "GitHub and Git disagree")
+            server.bridge = live
         result["files"] = sorted(files)
         server.count, server.calls = len(files), 0
         env = dict(ENV, HOME=tmp, OCR_HOME=tmp)
         provider = {"url": f"http://127.0.0.1:{server.server_port}/v1/messages", "protocol": "anthropic",
                     "model": "fixture", "api_key": "offline", "timeout_sec": 3, "max_retries": 0}
-        config = {"provider": "offline", "custom_providers": {"offline": provider}}
+        command = [cli]
+        if live:
+            provider.update(model=live.model, api_key=live.key, timeout_sec=200)
+            binary = shutil.copy(cli, Path(tmp) / "ocr")
+            command = ["sudo", "-n", "-u", "nobody", "--", "env", "-i", "-C", str(repo),
+                       *(f"{k}={v}" for k, v in env.items()), binary]
+        config = {"provider": "local", "custom_providers": {"local": provider}}
         (Path(tmp) / "config.json").write_text(json.dumps(config))
 
         def run(*args):
-            return subprocess.check_output([cli, *args], cwd=repo, env=env,
-                                           stderr=subprocess.DEVNULL, timeout=75)
+            return subprocess.check_output([*command, *args], cwd=None if live else repo, env=env,
+                                           stderr=subprocess.DEVNULL, timeout=600 if live else 75)
 
         args = ["review", "--from", "HEAD^", "--to", "HEAD", "--format", "json", "--audience", "agent",
-                "--rule", rule, "--effort", "low", "--timeout", "1", "--max-tokens-budget", str(BUDGET),
+                "--rule", rule, "--effort", "low", "--timeout", "9" if live else "1", "--max-tokens-budget", str(BUDGET),
                 "--concurrency", "1"]
+        if live:
+            subprocess.run(["sudo", "-n", "chown", "-R", "nobody", tmp], check=True, env=ENV)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             check_preview(json.loads(run(*args, "--preview")), files)
             require(server.calls == 0, "unexpected preview request")
+            server.ready = True
             try:
                 report = json.loads(run(*args))
             except subprocess.CalledProcessError as error:
                 summary = json.loads(error.output)["summary"]
                 require(not summary.get("budget_exceeded"), "token limit")
                 raise
-            require(server.calls > 0, "fixture unused")
+            require(server.calls > 0 and not getattr(server, "failed", False), "model unavailable")
             result.update(check_report(report, files), status="complete")
+            return report["comments"]
         finally:
             server.shutdown()
+            if live:
+                subprocess.run(["sudo", "-n", "chown", "-Rh", str(os.getuid()), tmp], check=True, env=ENV)
 
 
 def main():

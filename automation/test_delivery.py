@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import Mock, patch
 
 import flow
-from reviewer import review
+from replay import Incomplete
+from reviewer import Bridge, review
 from rules import CATALOG, catalog, addition
 
 ROW = dict(name="Web", source="blog", medium="owned")
@@ -44,22 +45,53 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             catalog('[{"name":"A","name":"B","medium":"x","source":"y"}]')
 
-    def test_shared_review_rejects_uncertainty_and_keeps_private_text_out(self):
-        shared, invoke = Mock(), Mock()
-        files = [{"filename": "a.js", "patch": "+https://private.invalid/content"}]
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(sys.modules, {"shared.delivery": SimpleNamespace(review=shared)}), \
-                patch.dict(flow.os.environ, GITHUB_STEP_SUMMARY=tmp + "/summary"):
-            for status in ("block", "unsure", "pass"):
-                shared.check.return_value = [{"status": status, "reason": "Notify @everyone."}]
-                self.assertEqual(review(files, "", invoke), "clear" if status == "pass" else "findings")
-            patches = [{"file": "a.js", "patch": "+[redacted]"}]
-            shared.build_request.assert_called_with(patches, "")
-            invoke.assert_called_with("review", request=shared.build_request.return_value)
-            shared.check.assert_called_with(invoke.return_value, patches)
-            self.assertNotIn("@everyone", Path(tmp, "summary").read_text())
-            shared.check.side_effect = ValueError("Incomplete file coverage")
-            with self.assertRaises(ValueError):
-                review(files, "", invoke)
+    def test_ocr_requires_complete_clean_coverage_and_hides_private_text(self):
+        files = [{"filename": "a.js"}]
+        finding = dict(path="a.js", start_line=2, content="Notify @everyone")
+        summary = self.output.with_name("review")
+        with patch.dict(flow.os.environ, GITHUB_STEP_SUMMARY=str(summary), RUNNER_TEMP=str(summary.parent)), \
+                patch("replay.replay", side_effect=[[finding], Incomplete("missing"), []]):
+            for expected in ("findings", "partial", "clear"):
+                self.assertEqual(review(files, "old", "new", Mock()), expected)
+        self.assertNotIn("@everyone", summary.read_text())
+
+    def test_model_bridge_limits_usage_and_keeps_tool_history(self):
+        reply = dict(usage=dict(input_tokens=6000, output_tokens=1024), stop_reason="tool_use")
+        invoke = Mock(return_value=reply)
+        bridge = Bridge([], invoke)
+        history = {"role": "assistant", "content": [{"type": "thinking", "signature": "example"}]}
+        request = dict(model=bridge.model, tools=[{"name": "file_read"}], max_tokens=16384,
+                       messages=[history, {"role": "user", "content": "https://private.invalid/"}])
+        self.assertEqual(bridge.send(request), reply)
+        sent = invoke.call_args.kwargs["request"]
+        self.assertEqual(sent["messages"], [history, {"role": "user", "content": "[redacted]"}])
+        self.assertEqual(sent["max_tokens"], 4096)
+        self.assertEqual(bridge.spent, 48_928_000)
+        for invalid in (dict(model="global"), dict(tools=[{"name": "shell"}])):
+            with self.assertRaises(Incomplete):
+                bridge.send(request | invalid)
+        bridge.calls = 8
+        with self.assertRaises(Incomplete):
+            bridge.send(request)
+        bridge.calls, bridge.spent = 1, 399_000_000
+        with self.assertRaises(Incomplete):
+            bridge.send(request)
+        invoke.assert_called_once()
+
+    def test_messages_only_use_the_configured_profile(self):
+        with patch.dict(sys.modules, {"boto3": Mock(), "botocore": Mock(), "botocore.config": Mock()}):
+            import service
+        request = dict(model=Bridge.model, max_tokens=4096, messages=[], tools=[])
+        with patch.dict(service.ENV, MODEL=Bridge.model), patch.object(service.boto3, "client") as client:
+            for invalid in (dict(model="global"), dict(max_tokens=4097), dict(tool_choice="any")):
+                with self.assertRaises(ValueError):
+                    service.ocr(request | invalid)
+            client.assert_not_called()
+            invoke = client.return_value.invoke_model
+            invoke.return_value = {"body": SimpleNamespace(read=lambda: b'{"stop_reason":"tool_use"}')}
+            self.assertEqual(service.ocr(request)["stop_reason"], "tool_use")
+            self.assertEqual(invoke.call_args.kwargs["modelId"], Bridge.model)
+            self.assertNotIn("model", json.loads(invoke.call_args.kwargs["body"]))
 
     def test_broker_rejects_another_profile_before_inference(self):
         with patch.dict(sys.modules, {"boto3": Mock(), "botocore": Mock(), "botocore.config": Mock()}):

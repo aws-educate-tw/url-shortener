@@ -129,13 +129,13 @@ def inspect():
     files = github(PULL + "/files?per_page=100")
     if existing_review():
         return
-    complete = (0 < len(files) == pr["changed_files"] <= 10
+    complete = (0 < len(files) == pr["changed_files"] <= 25
                 and sum(f["changes"] for f in files) <= 400
                 and sum(len(f.get("patch", "").encode()) for f in files) <= 32000
                 and all(f.get("patch", "").startswith("@@ ")
                         and sum(line.startswith(("+", "-")) for line in f["patch"].split("\n"))
                         == f["changes"] for f in files))
-    verdict = review(files, Path("REVIEW.md").read_text(), invoke) if complete else "partial"
+    verdict = review(files, BASE, HEAD, invoke) if complete else "partial"
     current()
     with open(os.environ["GITHUB_OUTPUT"], "a") as out:
         print("verdict=" + verdict, file=out)
@@ -169,7 +169,7 @@ def ship():
     verdict = os.environ["VERDICT"]
     label = {"partial": "Incomplete coverage. Manual review required.",
              "findings": "Review on hold. See the review summary.",
-             "clear": "Claude Opus 5.5 reviewed every file in Japan."}[verdict]
+             "clear": "OpenCodeReview reviewed every file with Claude Opus 5.5 in Japan."}[verdict]
     link = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     body = f"<!-- opus-review:{HEAD}:{BASE} -->\n{label} [Review details]({link})"
     files = github(PULL + "/files?per_page=100")
