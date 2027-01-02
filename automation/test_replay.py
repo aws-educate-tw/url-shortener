@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -7,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import replay
+from reviewer import Bridge
 
 
 class CoverageTests(unittest.TestCase):
@@ -81,6 +83,10 @@ class SnapshotTests(unittest.TestCase):
             replay.snapshot(self.repo, self.base, self.commit("attempt"))
         self.assertFalse(self.repo.exists())
 
+    def test_review_uses_the_policy_from_the_trusted_checkout(self):
+        policy = Path(__file__).resolve().parents[1] / "REVIEW.md"
+        self.assertEqual(json.loads(Bridge([], None).rule)["rules"][0]["rule"], policy.read_text())
+
     @unittest.skipUnless(os.getenv("OCR_RUNNER_TEST"), "Linux runner only")
     def test_isolated_cli_round_trip(self):
         from reviewer import review
@@ -100,7 +106,6 @@ class SnapshotTests(unittest.TestCase):
                                  "input": args}], "stop_reason": "tool_use",
                     "usage": {"input_tokens": 10, "output_tokens": 2}}
 
-        Path("REVIEW.md").write_text("Report regressions.")
         files = [{"filename": "file.py"}]
         with patch.dict(os.environ, GITHUB_STEP_SUMMARY=os.devnull):
             self.assertEqual(review(files, self.base, self.head, respond), "clear")

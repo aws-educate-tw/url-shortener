@@ -64,7 +64,7 @@ class Bridge:
         self.key = secrets.token_hex(24)
         self.spent = self.calls = 0
         rules = json.loads(replay.RULE)
-        rules["rules"][0]["rule"] = Path("REVIEW.md").read_text()
+        rules["rules"][0]["rule"] = (Path(__file__).resolve().parents[1] / "REVIEW.md").read_text()
         self.rule = json.dumps(rules).encode()
 
     def send(self, request):
