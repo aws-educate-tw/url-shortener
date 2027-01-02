@@ -15,11 +15,12 @@ class BudgetTests(unittest.TestCase):
         request = dict(model=bridge.model, system="policy", tools=[], max_tokens=4096)
         bridge.send(dict(request, messages=[dict(prompt, content=[dict(block, cache_control={"type": "ephemeral"})])]))
         self.assertEqual(bridge.spent, 47_229_600)
+        bridge.spent = 125_000_000
         history = [prompt, dict(role="assistant", content="read"), dict(role="user", content="b " * 7000)]
         for field in ("cache_read_input_tokens", "cache_creation_input_tokens"):
             partial = {key: value for key, value in usage.items() if key != field}
             other = Bridge([], Mock(return_value=dict(usage=partial, stop_reason="tool_use")))
-            other.spent = 45_000_000
+            other.spent = bridge.spent
             other.send(dict(request, messages=[prompt]))
             with self.assertRaisesRegex(Incomplete, "budget"):
                 other.send(dict(request, messages=history))
@@ -27,7 +28,7 @@ class BudgetTests(unittest.TestCase):
                        dict(messages=[dict(prompt, content=[dict(block, text="z " * 15500)]), *history[1:]])]:
             with self.assertRaisesRegex(Incomplete, "budget"):
                 bridge.send(dict(request, messages=history) | change)
-        bridge.send(dict(request, messages=history))
+        bridge.send(dict(request, messages=history, max_tokens=2048))
         self.assertEqual(invoke.call_count, 2)
         bridge.spent = 399_999_999
         with self.assertRaisesRegex(Incomplete, "budget"):

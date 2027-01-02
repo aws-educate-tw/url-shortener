@@ -90,15 +90,19 @@ class Bridge:
                 redact(message)
         request["max_tokens"] = min(request["max_tokens"], 4096)
         # Price the entire prefix as a cache miss. Reserve new bytes and overhead separately.
-        settings = {k: v for k, v in request.items() if k != "messages"}
+        settings = {k: v for k, v in request.items() if k not in ("messages", "max_tokens")}
         messages = [history(m) for m in request["messages"]]
         estimate = len(json.dumps(request))
         if self.previous:
             previous, prefix, measured = self.previous
             if settings == previous and prefix and messages[:len(prefix)] == prefix:
                 estimate = measured + len(json.dumps(request["messages"][len(prefix):]))
-        reserve = (estimate + 4096) * 5500 + request["max_tokens"] * 22000
-        replay.require(self.spent + reserve <= 400_000_000, "budget")
+        inputs = (estimate + 4096) * 5500
+        available = (400_000_000 - self.spent - inputs) // 22000
+        # Leave room for reasoning and tool calls unless the client requested less.
+        replay.require(available >= min(request["max_tokens"], 1024) > 0, "budget")
+        request["max_tokens"] = min(request["max_tokens"], available)
+        reserve = inputs + request["max_tokens"] * 22000
         self.calls += 1
         result = self.invoke("ocr", request=request)
         usage = result["usage"]
@@ -107,10 +111,11 @@ class Bridge:
         replay.require(all(type(t) is int and t >= 0 for t in tokens), "usage")
         cost = sum(t * rate for t, rate in zip(tokens, (4400, 22000, 220, 5500)))
         self.spent += cost
-        replay.require(0 < cost <= reserve and result["stop_reason"] in ("end_turn", "tool_use"), "response")
-        inputs = tokens[0] + tokens[2] + tokens[3]
-        measured = inputs and "cache_read_input_tokens" in usage and "cache_creation_input_tokens" in usage
-        self.previous = (settings, messages, inputs + tokens[1]) if measured else None
+        replay.require(0 < cost <= reserve and tokens[1] <= request["max_tokens"]
+                       and result["stop_reason"] in ("end_turn", "tool_use"), "response")
+        input_tokens = tokens[0] + tokens[2] + tokens[3]
+        measured = input_tokens and "cache_read_input_tokens" in usage and "cache_creation_input_tokens" in usage
+        self.previous = (settings, messages, input_tokens + tokens[1]) if measured else None
         return result
 
 
