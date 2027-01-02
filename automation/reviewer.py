@@ -77,8 +77,12 @@ class Bridge:
                 redact(message)
         request["max_tokens"] = min(request["max_tokens"], 4096)
         # Reserve in nano-USD at Tokyo rates. Allow a token per byte plus tool overhead.
-        reserve = (len(json.dumps(request)) + 4096) * 5500 + request["max_tokens"] * 22000
-        replay.require(self.spent + reserve <= 400_000_000, "budget")
+        inputs = (len(json.dumps(request)) + 4096) * 5500
+        available = (400_000_000 - self.spent - inputs) // 22000
+        # Leave room for reasoning and tool calls unless the client requested less.
+        replay.require(available >= min(request["max_tokens"], 1024) > 0, "budget")
+        request["max_tokens"] = min(request["max_tokens"], available)
+        reserve = inputs + request["max_tokens"] * 22000
         self.calls += 1
         result = self.invoke("ocr", request=request)
         usage = result["usage"]
@@ -87,7 +91,8 @@ class Bridge:
         replay.require(all(type(t) is int and t >= 0 for t in tokens), "usage")
         cost = sum(t * rate for t, rate in zip(tokens, (4400, 22000, 220, 5500)))
         self.spent += cost
-        replay.require(0 < cost <= reserve and result["stop_reason"] in ("end_turn", "tool_use"), "response")
+        replay.require(0 < cost <= reserve and tokens[1] <= request["max_tokens"]
+                       and result["stop_reason"] in ("end_turn", "tool_use"), "response")
         return result
 
 
