@@ -109,7 +109,8 @@ class Bridge:
         self.spent += cost
         replay.require(0 < cost <= reserve and result["stop_reason"] in ("end_turn", "tool_use"), "response")
         inputs = tokens[0] + tokens[2] + tokens[3]
-        self.previous = (settings, messages, inputs + tokens[1]) if inputs else None
+        measured = inputs and "cache_read_input_tokens" in usage and "cache_creation_input_tokens" in usage
+        self.previous = (settings, messages, inputs + tokens[1]) if measured else None
         return result
 
 

@@ -16,6 +16,13 @@ class BudgetTests(unittest.TestCase):
         bridge.send(dict(request, messages=[dict(prompt, content=[dict(block, cache_control={"type": "ephemeral"})])]))
         self.assertEqual(bridge.spent, 47_229_600)
         history = [prompt, dict(role="assistant", content="read"), dict(role="user", content="b " * 7000)]
+        for field in ("cache_read_input_tokens", "cache_creation_input_tokens"):
+            partial = {key: value for key, value in usage.items() if key != field}
+            other = Bridge([], Mock(return_value=dict(usage=partial, stop_reason="tool_use")))
+            other.spent = 45_000_000
+            other.send(dict(request, messages=[prompt]))
+            with self.assertRaisesRegex(Incomplete, "budget"):
+                other.send(dict(request, messages=history))
         for change in [dict(system="changed"), dict(tools=[dict(name="file_read")]),
                        dict(messages=[dict(prompt, content=[dict(block, text="z " * 15500)]), *history[1:]])]:
             with self.assertRaisesRegex(Incomplete, "budget"):
